@@ -4,6 +4,7 @@ import { useGroup } from "../lib/GroupContext.jsx";
 import { useIdentity } from "../lib/IdentityContext.jsx";
 import { useToast } from "../lib/ToastContext.jsx";
 import { api } from "../lib/api.js";
+import { CATEGORIAS_ADULTAS } from "../lib/constants.js";
 
 const CATEGORIAS = [
   { id: "Normal", emoji: "🎈" },
@@ -29,6 +30,20 @@ export default function Retos() {
   const [restaurando, setRestaurando] = useState(false);
 
   const esAdmin = grupo.admins?.includes(usuario.id) ?? false;
+  const familiar = Boolean(grupo.modo_familiar);
+  const categorias = useMemo(
+    () => (familiar ? CATEGORIAS.filter((c) => !CATEGORIAS_ADULTAS.includes(c.id)) : CATEGORIAS),
+    [familiar]
+  );
+
+  // Si el modo familiar se prende con "Shots" elegido, se vuelve a "Cualquiera"
+  // en vez de quedar pidiendo una categoría que ya no trae nada.
+  useEffect(() => {
+    if (familiar && CATEGORIAS_ADULTAS.includes(categoria)) setCategoria("");
+    if (familiar && CATEGORIAS_ADULTAS.includes(form.categoria)) setForm((f) => ({ ...f, categoria: "Normal" }));
+    if (familiar && reto && CATEGORIAS_ADULTAS.includes(reto.categoria)) setReto(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [familiar]);
 
   async function cargarBaraja() {
     try {
@@ -109,10 +124,10 @@ export default function Retos() {
   }
 
   const porCategoria = useMemo(() => {
-    const mapa = Object.fromEntries(CATEGORIAS.map((c) => [c.id, []]));
+    const mapa = Object.fromEntries(categorias.map((c) => [c.id, []]));
     for (const r of baraja) (mapa[r.categoria] ??= []).push(r);
     return mapa;
-  }, [baraja]);
+  }, [baraja, categorias]);
 
   const colorCategoria = {
     Normal: "from-cyan-500 to-blue-500",
@@ -130,6 +145,13 @@ export default function Retos() {
           <IconPlus /> Crear reto
         </button>
       </div>
+
+      {familiar && (
+        <p className="text-sm text-white/55 -mt-3">
+          <span className="text-neon-cyan font-semibold">Modo familiar</span> · sin retos picantes ni con trago.
+          {esAdmin ? " Se cambia desde la pantalla del grupo." : ""}
+        </p>
+      )}
 
       {showForm && (
         <form onSubmit={crearReto} className="card p-4 flex flex-col gap-3">
@@ -149,7 +171,7 @@ export default function Retos() {
             <div>
               <label className="label">Categoría</label>
               <select className="input" value={form.categoria} onChange={(e) => setForm({ ...form, categoria: e.target.value })}>
-                {CATEGORIAS.map((c) => (
+                {categorias.map((c) => (
                   <option key={c.id}>{c.id}</option>
                 ))}
               </select>
@@ -165,7 +187,7 @@ export default function Retos() {
         <button onClick={() => setCategoria("")} className={categoria === "" ? "chip-active" : "chip"}>
           Cualquiera
         </button>
-        {CATEGORIAS.map((c) => (
+        {categorias.map((c) => (
           <button key={c.id} onClick={() => setCategoria(c.id)} className={categoria === c.id ? "chip-active" : "chip"}>
             {c.emoji} {c.id}
           </button>
@@ -205,7 +227,7 @@ export default function Retos() {
 
         {verBaraja && (
           <div className="mt-3 flex flex-col gap-4">
-            {CATEGORIAS.map((c) => {
+            {categorias.map((c) => {
               const lista = porCategoria[c.id] || [];
               return (
                 <div key={c.id}>

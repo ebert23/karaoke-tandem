@@ -13,9 +13,6 @@ const MENSAJES = [
   "¡HORA DEL RETO! 🎲 ¡A darle con todo!",
   "¡RETO ACTIVADO! 🔥 ¿Aceptas el desafío?",
   "¡QUE EMPIECE EL SHOW! 🎭 Reto en 3… 2… 1…",
-  // Picantes
-  "¡AVISO PICANTE! 🌶️ Hora del Reto… que no te tiemblen las piernas.",
-  "¡MODO SIN VERGÜENZA ACTIVADO! 😏 ¡Sin censura!",
   // Más
   "¡CÓDIGO ROJO! 🚨 El micrófono acaba de elegir a su siguiente víctima…",
   "¡SE ACABÓ LA TREGUA! ⚡ Hora del Reto — nadie se salva.",
@@ -24,6 +21,13 @@ const MENSAJES = [
   "¡BASTA DE CANTAR TRANQUILO! 🎉 Es hora de complicarte la noche.",
 ];
 
-export function mensajeAleatorio() {
-  return MENSAJES[Math.floor(Math.random() * MENSAJES.length)];
+// Los picantes van aparte para que el modo familiar no los muestre.
+const PICANTES = [
+  "¡AVISO PICANTE! 🌶️ Hora del Reto… que no te tiemblen las piernas.",
+  "¡MODO SIN VERGÜENZA ACTIVADO! 😏 ¡Sin censura!",
+];
+
+export function mensajeAleatorio(familiar = false) {
+  const lista = familiar ? MENSAJES : [...MENSAJES, ...PICANTES];
+  return lista[Math.floor(Math.random() * lista.length)];
 }

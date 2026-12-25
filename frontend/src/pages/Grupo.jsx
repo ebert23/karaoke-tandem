@@ -15,6 +15,8 @@ export default function Grupo() {
   const [errorCarga, setErrorCarga] = useState(false);
   const [intentos, setIntentos] = useState(0);
   const [ocupado, setOcupado] = useState(""); // id del miembro con una acción en curso
+  const [cambiandoFamiliar, setCambiandoFamiliar] = useState(false);
+  const familiar = Boolean(detalle?.modo_familiar ?? grupo.modo_familiar);
 
   const esAdmin = grupo.admins?.includes(usuario.id) ?? false;
   const link = linkInvitacion(grupo);
@@ -50,7 +52,25 @@ export default function Grupo() {
     // El grupo cacheado en localStorage (GroupContext) también trae `admins`;
     // si no lo actualizamos acá, el resto de la app (p.ej. permisos en
     // Semana.jsx) seguiría viendo la lista de admins vieja hasta recargar.
-    setGrupo({ ...grupo, admins: nuevoDetalle.admins });
+    setGrupo({ ...grupo, admins: nuevoDetalle.admins, modo_familiar: Boolean(nuevoDetalle.modo_familiar) });
+  }
+
+  async function alternarFamiliar() {
+    setCambiandoFamiliar(true);
+    try {
+      const nuevoDetalle = await api.modoFamiliar(grupo.id, usuario.id, !familiar);
+      aplicarDetalle(nuevoDetalle);
+      push(
+        nuevoDetalle.modo_familiar
+          ? "Modo familiar activado: sin retos picantes ni con trago 👨‍👩‍👧"
+          : "Modo familiar apagado: vuelven todos los retos",
+        "success"
+      );
+    } catch (e) {
+      push(e.message, "error");
+    } finally {
+      setCambiandoFamiliar(false);
+    }
   }
 
   async function copiarLink() {
@@ -171,6 +191,45 @@ export default function Grupo() {
         </div>
         <span className="text-white/30">›</span>
       </Link>
+
+      {/* Modo familiar: solo un admin lo cambia; el resto ve si está prendido. */}
+      {(esAdmin || familiar) && (
+        <div className="card p-4 flex items-center gap-3">
+          <span className="text-2xl" aria-hidden="true">👨‍👩‍👧</span>
+          <div className="min-w-0 flex-1">
+            <p id="modo-familiar-titulo" className="font-display font-semibold text-sm">
+              Modo familiar
+            </p>
+            <p className="text-white/40 text-xs">
+              {familiar
+                ? "Sin retos picantes ni con trago para todo el grupo"
+                : "Oculta los retos picantes y con trago para todo el grupo"}
+            </p>
+          </div>
+          {esAdmin ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={familiar}
+              aria-labelledby="modo-familiar-titulo"
+              onClick={alternarFamiliar}
+              disabled={cambiandoFamiliar || !detalle}
+              className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-200 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950 ${
+                familiar ? "bg-neon-cyan/80 border-neon-cyan" : "bg-white/[0.06] border-white/15"
+              }`}
+            >
+              <span
+                className={`absolute top-[2px] left-[2px] rounded-full bg-white shadow transition-transform duration-200 ease-out motion-reduce:transition-none ${
+                  familiar ? "translate-x-5" : "translate-x-0"
+                }`}
+                style={{ width: "1.375rem", height: "1.375rem" }}
+              />
+            </button>
+          ) : (
+            <span className="chip !text-neon-cyan !border-neon-cyan/30 shrink-0">Activo</span>
+          )}
+        </div>
+      )}
 
       {detalle && detalle.admins.length === 0 && (
         <div className="card p-4 border-amber-400/30 bg-amber-400/5 flex items-center justify-between gap-3 flex-wrap">

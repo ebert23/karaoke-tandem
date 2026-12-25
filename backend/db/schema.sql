@@ -31,7 +31,10 @@ create table if not exists grupos (
     modo text not null default 'grupo',
     -- Secreto largo para entrar a la vista del DJ. No es auth de verdad (ver
     -- deps.requiere_dj), solo evita que la URL sea adivinable.
-    codigo_dj text not null default ''
+    codigo_dj text not null default '',
+    -- Modo familiar: oculta los retos de las categorías Picante y Shots
+    -- (alcohol) en todo el grupo, sin borrarlos. Se apaga y vuelven.
+    modo_familiar boolean not null default false
 );
 
 create table if not exists usuarios (

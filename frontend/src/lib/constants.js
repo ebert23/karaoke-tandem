@@ -4,3 +4,8 @@
 // quedar abiertos en pestañas separadas al mismo tiempo, duplicando las
 // lecturas (la votación en vivo sondea aparte, cada 6s).
 export const POLL_MS = 20000;
+
+// Categorías de retos que el modo familiar oculta en todo el grupo: lo
+// picante y lo que lleva trago. El servidor también las filtra; esto es solo
+// para no mostrar chips ni opciones que no van a traer nada.
+export const CATEGORIAS_ADULTAS = ["Picante", "Shots"];

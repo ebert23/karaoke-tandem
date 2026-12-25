@@ -26,6 +26,9 @@ def _row_to_out(row: dict) -> dict:
         # .get() y no [] porque _row_to_out también recibe dicts armados a
         # mano en los tests y en crear().
         "modo": row.get("modo", "grupo"),
+        # Mismo motivo del .get(): y además una base sin la migración
+        # (scripts/migrate_modo_familiar.py) no tiene la columna todavía.
+        "modo_familiar": bool(row.get("modo_familiar", False)),
     }
 
 
@@ -151,6 +154,35 @@ def get_por_id(id_grupo: str) -> dict | None:
 
 def es_admin(grupo: dict, id_usuario: str) -> bool:
     return id_usuario in grupo["admins"]
+
+
+class FaltaMigracion(RuntimeError):
+    """La base todavía no tiene la columna que hace falta para esta acción."""
+
+
+def set_modo_familiar(id_grupo: str, id_usuario_actor: str, activo: bool) -> dict:
+    """Prende o apaga el modo familiar del grupo (solo admins).
+
+    En modo familiar los retos Picante y Shots no aparecen en ningún lado
+    (baraja, sorteo, retos entre canciones). No se borra nada: al apagarlo,
+    vuelven tal cual estaban.
+    """
+    grupo = get_por_id(id_grupo)
+    if grupo is None:
+        raise ValueError("Grupo no encontrado")
+    if not es_admin(grupo, id_usuario_actor):
+        raise PermissionError("Solo un admin puede cambiar el modo familiar")
+    try:
+        db.execute("UPDATE grupos SET modo_familiar = %s WHERE id = %s", (bool(activo), id_grupo))
+    except Exception as e:  # psycopg.errors.UndefinedColumn sin importar psycopg acá
+        if "modo_familiar" in str(e):
+            raise FaltaMigracion(
+                "Falta preparar la base para el modo familiar: corré scripts/migrate_modo_familiar.py"
+            ) from e
+        raise
+    grupo["modo_familiar"] = bool(activo)
+    grupo["miembros"] = usuarios_svc.listar(id_grupo)
+    return grupo
 
 
 def reclamar_admin(id_grupo: str, id_usuario: str) -> dict:

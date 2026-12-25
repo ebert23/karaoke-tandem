@@ -19,6 +19,28 @@ export function GroupProvider({ children }) {
     if (grupo) localStorage.setItem(STORAGE_KEY, JSON.stringify(grupo));
   }, [grupo]);
 
+  // El grupo guardado en el dispositivo puede estar viejo: si un admin
+  // prendió el modo familiar (o cambió los admins) desde otro celular, acá no
+  // se entera hasta volver a pedir el detalle. Se refresca una vez al abrir
+  // la app, en silencio; si falla, se sigue con lo guardado.
+  const idGrupo = grupo?.id;
+  useEffect(() => {
+    if (!idGrupo) return;
+    let cancelado = false;
+    api
+      .grupoActual(idGrupo)
+      .then((d) => {
+        if (cancelado) return;
+        setGrupo((g) =>
+          g && g.id === d.id ? { ...g, admins: d.admins, modo: d.modo, modo_familiar: Boolean(d.modo_familiar) } : g
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelado = true;
+    };
+  }, [idGrupo]);
+
   // Escribe localStorage ya mismo (no solo vía el useEffect de abajo): el
   // efecto corre recién después del próximo render, y api.js lee
   // X-Grupo-Id directo de localStorage — cualquier request hecho entre el

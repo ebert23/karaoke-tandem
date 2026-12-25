@@ -10,10 +10,18 @@ from .ids import new_id
 
 CATEGORIAS = ["Normal", "Picante", "Creativo", "Grupo", "Shots"]
 
+# Lo que el modo familiar saca de la baraja: lo picante y lo que lleva trago.
+CATEGORIAS_ADULTAS = {"picante", "shots"}
+
 
 class RetoDuplicado(ValueError):
     """Subclase para que el router responda 400 y no la confunda con el otro
     ValueError de estas rutas ("Reto no encontrado", que es 404)."""
+
+
+class RetoNoPermitido(ValueError):
+    """Un reto Picante o Shots en un grupo con modo familiar (el router lo
+    responde 400, igual que el duplicado)."""
 
 
 def _clave(texto: str) -> str:
@@ -47,8 +55,18 @@ def _row_to_out(row: dict) -> dict:
     }
 
 
-def listar(id_grupo: str, categoria: str | None = None) -> list[dict]:
+def es_familiar(id_grupo: str) -> bool:
+    grupo = grupos_svc.get_por_id(id_grupo)
+    return bool(grupo and grupo.get("modo_familiar"))
+
+
+def listar(id_grupo: str, categoria: str | None = None, respetar_modo_familiar: bool = True) -> list[dict]:
+    """Retos del grupo. En modo familiar no salen los Picante ni los Shots
+    (salvo para los chequeos internos, que pasan respetar_modo_familiar=False
+    y necesitan ver la baraja completa)."""
     rows = [_row_to_out(r) for r in db.fetch_all("SELECT * FROM retos WHERE id_grupo = %s", (id_grupo,))]
+    if respetar_modo_familiar and es_familiar(id_grupo):
+        rows = [r for r in rows if r["categoria"].lower() not in CATEGORIAS_ADULTAS]
     if categoria:
         rows = [r for r in rows if r["categoria"].lower() == categoria.lower()]
     return rows
@@ -71,8 +89,10 @@ def aleatorio(id_grupo: str, categoria: str | None = None, excluir: str = "") ->
 
 def crear(id_grupo: str, texto: str, dificultad: str, categoria: str) -> dict:
     texto = texto.strip()
+    if categoria.lower() in CATEGORIAS_ADULTAS and es_familiar(id_grupo):
+        raise RetoNoPermitido("El grupo está en modo familiar: no se pueden agregar retos Picante ni Shots")
     clave = _clave(texto)
-    for existente in listar(id_grupo):
+    for existente in listar(id_grupo, respetar_modo_familiar=False):
         if _clave(existente["texto"]) == clave:
             raise RetoDuplicado(f'Ese reto ya está en la baraja: "{existente["texto"]}"')
 
@@ -102,7 +122,7 @@ def restaurar_defaults(id_grupo: str, id_usuario_actor: str) -> int:
     if not grupos_svc.es_admin(grupo, id_usuario_actor):
         raise PermissionError("Solo un admin del grupo puede traer los retos que faltan")
 
-    existentes = {_clave(r["texto"]) for r in listar(id_grupo)}
+    existentes = {_clave(r["texto"]) for r in listar(id_grupo, respetar_modo_familiar=False)}
     faltantes = [
         (new_id("R"), id_grupo, texto, dificultad, categoria)
         for texto, dificultad, categoria in DEFAULT_RETOS

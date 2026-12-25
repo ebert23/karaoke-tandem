@@ -27,7 +27,7 @@ def aleatorio(categoria: str | None = None, excluir: str = "", id_grupo: str = D
 def crear(data: RetoCreate, id_grupo: str = Depends(get_grupo_id)):
     try:
         return svc.crear(id_grupo, data.texto, data.dificultad, data.categoria)
-    except svc.RetoDuplicado as e:
+    except (svc.RetoDuplicado, svc.RetoNoPermitido) as e:
         raise HTTPException(400, str(e))
 
 

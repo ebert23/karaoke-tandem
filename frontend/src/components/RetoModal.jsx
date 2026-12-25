@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { IconDice } from "./Icons.jsx";
 import { api } from "../lib/api.js";
+import { useGroup } from "../lib/GroupContext.jsx";
 import { elegirCancionAsignada } from "../lib/retoCanciones.js";
 import { mensajeAleatorio } from "../lib/retoMensajes.js";
 
@@ -72,7 +73,8 @@ function Confeti() {
 }
 
 export default function RetoModal({ participantes = [], onClose }) {
-  const [mensaje] = useState(mensajeAleatorio);
+  const { grupo } = useGroup();
+  const [mensaje] = useState(() => mensajeAleatorio(Boolean(grupo?.modo_familiar)));
   // El "elegido" se sortea una sola vez al abrir el modal — "Otro reto"
   // cambia el desafío, no a quién le toca.
   const [elegido] = useState(() =>

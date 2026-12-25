@@ -25,6 +25,7 @@ class GrupoOut(BaseModel):
     admins: list[str]
     fecha_creacion: str
     modo: str = "grupo"
+    modo_familiar: bool = False
 
 
 class GrupoConDjOut(GrupoOut):
@@ -41,6 +42,10 @@ class MiembroAccionRequest(BaseModel):
     # Quien ejecuta la acción (debe ser admin del grupo) — se verifica en el
     # servicio, igual que id_usuario en VotoRequest/FavoritoRequest.
     id_usuario_actor: str
+
+
+class ModoFamiliarRequest(MiembroAccionRequest):
+    activo: bool
 
 
 class ReclamarAdminRequest(BaseModel):

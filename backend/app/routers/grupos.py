@@ -8,6 +8,7 @@ from ..schemas import (
     GrupoOut,
     GrupoUnirseRequest,
     MiembroAccionRequest,
+    ModoFamiliarRequest,
     ReclamarAdminRequest,
 )
 from ..services import grupos as svc
@@ -48,6 +49,19 @@ def reclamar_admin(id_grupo: str, data: ReclamarAdminRequest):
         return svc.reclamar_admin(id_grupo, data.id_usuario)
     except PermissionError as e:
         raise HTTPException(403, str(e))
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/{id_grupo}/modo-familiar", response_model=GrupoDetalleOut)
+def modo_familiar(id_grupo: str, data: ModoFamiliarRequest):
+    """Prende o apaga el modo familiar: sin retos Picante ni Shots."""
+    try:
+        return svc.set_modo_familiar(id_grupo, data.id_usuario_actor, data.activo)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except svc.FaltaMigracion as e:
+        raise HTTPException(503, str(e))
     except ValueError as e:
         raise HTTPException(404, str(e))
 
