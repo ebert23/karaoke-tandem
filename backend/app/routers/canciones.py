@@ -1,13 +1,15 @@
 """Endpoints de Canciones: listado, alta, votación, favoritos, top 10,
 sugerencias, búsqueda en YouTube y export CSV."""
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 
+from .. import genero as genero_svc
 from ..deps import get_grupo_id
 from ..schemas import (
     CancionCreate,
     CancionOut,
     CancionUpdate,
     FavoritoRequest,
+    GeneroOut,
     ImportacionOut,
     ImportarCancionesRequest,
     SugerenciaOut,
@@ -27,6 +29,14 @@ def listar(
     id_grupo: str = Depends(get_grupo_id),
 ):
     return svc.listar(id_grupo, id_usuario=id_usuario, genero=genero, q=q, favoritas=favoritas)
+
+
+@router.get("/genero", response_model=GeneroOut)
+def genero(titulo: str = "", artista: str = "", x_grupo_id: str = Header(default="", alias="X-Grupo-Id")):
+    """Género sugerido para una canción (ver app/genero.py). El grupo es
+    opcional: con él, primero se mira qué género le pusieron antes al mismo
+    artista en esa lista."""
+    return genero_svc.adivinar(titulo[:200], artista[:200], x_grupo_id.strip() or None)
 
 
 @router.get("/top10", response_model=list[CancionOut])

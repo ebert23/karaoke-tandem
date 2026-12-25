@@ -12,7 +12,15 @@ const GENEROS_SUGERIDOS = ["Pop", "Rock", "Reggaetón", "Balada", "Cumbia", "Ban
 // aproximamos separando por guion y limpiando sufijos típicos. Es una
 // suposición razonable, no una garantía — igual queda editable a mano.
 function parseResultadoYoutube(r) {
-  let titulo = r.titulo;
+  // Lo que agregan los canales de karaoke y no es parte del nombre: un
+  // "KARAOKE -" adelante, "| Karaoke ..." atrás, y paréntesis como "(Karaoke
+  // Version)" o "[Pista con letra]".
+  let titulo = r.titulo
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;|&quot;/g, (m) => (m === "&#39;" ? "'" : '"'))
+    .replace(/^\s*karaoke\s*[-–—:|]\s*/i, "")
+    .replace(/\s*[|｜].*$/, "")
+    .replace(/[([][^)\]]*(karaoke|lyrics?|letra|instrumental|pista|official|oficial|hd|4k)[^)\]]*[)\]]/gi, "");
   let artista = "";
   const partes = titulo.split(/\s+[-–—]\s+/);
   if (partes.length >= 2) {
@@ -20,7 +28,7 @@ function parseResultadoYoutube(r) {
     titulo = partes.slice(1).join(" - ").trim();
   }
   titulo = titulo
-    .replace(/[([]\s*(karaoke|versi[oó]n karaoke|lyrics?|letra|official\s*(video|audio|music video)?|hd|4k|remaster(ed)?(\s*\d{4})?)\s*[)\]]/gi, "")
+    .replace(/\b(karaoke|versi[oó]n karaoke)\b/gi, "")
     .replace(/\s{2,}/g, " ")
     .replace(/[-–—\s]+$/, "")
     .trim();
@@ -182,6 +190,7 @@ function BuscadorYoutube({ onElegir }) {
   const [resultados, setResultados] = useState([]);
   const [buscando, setBuscando] = useState(false);
   const [disponible, setDisponible] = useState(true);
+  const [buscado, setBuscado] = useState(""); // última búsqueda hecha, para avisar si no hubo karaoke
   const { push } = useToast();
 
   async function buscar(e) {
@@ -192,6 +201,7 @@ function BuscadorYoutube({ onElegir }) {
     try {
       const r = await api.buscarYoutube(q.trim());
       setResultados(r);
+      setBuscado(q.trim());
     } catch (err) {
       if (/no configurada/i.test(err.message)) {
         setDisponible(false);
@@ -212,7 +222,7 @@ function BuscadorYoutube({ onElegir }) {
       <div className="flex gap-2">
         <input
           className="input"
-          placeholder="Buscar en YouTube (título y artista)…"
+          placeholder="Nombre de la canción (y artista si quieres)"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -227,6 +237,12 @@ function BuscadorYoutube({ onElegir }) {
           <IconSearch /> {buscando ? "…" : "Buscar"}
         </button>
       </div>
+      <p className="text-[11px] text-white/40 mt-1.5">Solo aparecen versiones karaoke, no hace falta escribirlo.</p>
+      {buscado && !buscando && resultados.length === 0 && (
+        <p className="text-sm text-white/50 mt-2">
+          No encontramos una versión karaoke de “{buscado}”. Prueba agregando el artista.
+        </p>
+      )}
       {resultados.length > 0 && (
         <div className="flex flex-col gap-1.5 mt-3 max-h-56 overflow-y-auto">
           {resultados.map((r) => (
@@ -537,6 +553,31 @@ export default function Semana() {
   const [form, setForm] = useState({ titulo: "", artista: "", genero: "", link_youtube: "" });
   const [enviando, setEnviando] = useState(false);
   const [duplicada, setDuplicada] = useState(null);
+  // true cuando la persona eligió el género a mano: desde ahí no se pisa.
+  const [generoManual, setGeneroManual] = useState(false);
+  const [buscandoGenero, setBuscandoGenero] = useState(false);
+
+  // Género automático: con título y artista se le pregunta al servidor (que
+  // mira la lista del grupo, el catálogo de la app y, si hace falta, iTunes).
+  // Queda editable; si la persona ya eligió uno, no se toca.
+  useEffect(() => {
+    const titulo = form.titulo.trim();
+    const artista = form.artista.trim();
+    if (!showForm || generoManual || !titulo || !artista) return;
+    let vivo = true;
+    const t = setTimeout(() => {
+      setBuscandoGenero(true);
+      api
+        .generoCancion(titulo, artista)
+        .then((r) => vivo && r?.genero && setForm((f) => ({ ...f, genero: r.genero })))
+        .catch(() => {})
+        .finally(() => vivo && setBuscandoGenero(false));
+    }, 500);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [showForm, generoManual, form.titulo, form.artista]);
 
   // Avisa mientras se escribe, en vez de dejar que llene todo el formulario
   // para enterarse recién al guardar. Se pregunta al backend (y no se compara
@@ -648,14 +689,22 @@ export default function Semana() {
 
   async function agregar(e) {
     e.preventDefault();
-    if (!form.titulo.trim() || !form.artista.trim() || !form.genero.trim()) return;
+    if (!form.titulo.trim() || !form.artista.trim()) return;
     setEnviando(true);
     try {
-      await api.agregarCancion({ ...form, agregado_por: usuario.nombre });
+      const nueva = await api.agregarCancion({ ...form, agregado_por: usuario.nombre });
       push("¡Canción agregada! 🎶", "success");
       setForm({ titulo: "", artista: "", genero: "", link_youtube: "" });
+      setGeneroManual(false);
       setShowForm(false);
-      cargar();
+      // Se suma a la lista en pantalla con lo que devolvió el servidor, sin
+      // volver a pedir todo el catálogo: esa recarga era la mitad de la espera.
+      // Si hay un filtro que la dejaría afuera, se recarga como antes.
+      if (vista === "todas" && !q.trim() && !soloFavoritas && (!genero || genero === nueva.genero)) {
+        setCanciones((prev) => [nueva, ...prev]);
+      } else {
+        cargar();
+      }
     } catch (e) {
       push(e.message, "error");
     } finally {
@@ -701,13 +750,21 @@ export default function Semana() {
             <input className="input" value={form.artista} onChange={(e) => setForm({ ...form, artista: e.target.value })} maxLength={200} required />
           </div>
           <div className="sm:col-span-2">
-            <label className="label">Género</label>
+            <label className="label">
+              Género{" "}
+              <span className="normal-case tracking-normal text-white/35">
+                {buscandoGenero ? "· buscando…" : generoManual ? "" : "· se pone solo, puedes cambiarlo"}
+              </span>
+            </label>
             <div className="flex flex-wrap gap-1.5 mb-2">
               {GENEROS_SUGERIDOS.map((g) => (
                 <button
                   type="button"
                   key={g}
-                  onClick={() => setForm({ ...form, genero: g })}
+                  onClick={() => {
+                    setGeneroManual(true);
+                    setForm({ ...form, genero: g });
+                  }}
                   className={form.genero === g ? "chip-active" : "chip"}
                 >
                   {g}
@@ -716,18 +773,22 @@ export default function Semana() {
             </div>
             <input
               className="input"
-              placeholder="U otro género…"
+              placeholder="Se completa solo al elegir la canción"
               value={form.genero}
-              onChange={(e) => setForm({ ...form, genero: e.target.value })}
-              required
+              onChange={(e) => {
+                setGeneroManual(true);
+                setForm({ ...form, genero: e.target.value });
+              }}
             />
           </div>
           <div>
             <label className="label">Link de YouTube (opcional)</label>
             <input className="input" type="url" value={form.link_youtube} onChange={(e) => setForm({ ...form, link_youtube: e.target.value })} />
           </div>
+          {/* Las sugerencias son para cuando no se sabe qué agregar: con un
+              título ya escrito (o elegido de YouTube) solo estorban. */}
           <SugerenciasGenero
-            genero={form.genero}
+            genero={form.titulo.trim() ? "" : form.genero}
             onElegir={(s) => setForm((f) => ({ ...f, titulo: s.titulo, artista: s.artista, genero: s.genero }))}
           />
           {duplicada && (

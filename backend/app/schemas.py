@@ -56,9 +56,16 @@ class ReclamarAdminRequest(BaseModel):
 class CancionCreate(BaseModel):
     titulo: str = Field(min_length=1, max_length=200)
     artista: str = Field(min_length=1, max_length=200)
-    genero: str = Field(min_length=1, max_length=60)
+    # Vacío = lo pone el servidor (ver app/genero.py).
+    genero: str = Field(default="", max_length=60)
     link_youtube: str = ""
     agregado_por: str = Field(min_length=1, max_length=80)
+
+
+class GeneroOut(BaseModel):
+    genero: str
+    # De dónde salió: "grupo", "catalogo", "itunes" u "otros".
+    fuente: str
 
 
 class CancionOut(BaseModel):

@@ -7,16 +7,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-try:
-    from app import db  # noqa: F401,E402
-except ImportError:
-    stub = types.ModuleType("app.db")
-    for nombre in ("fetch_all", "fetch_one", "execute", "execute_many"):
-        setattr(stub, nombre, lambda *a, **k: None)
-    sys.modules["app.db"] = stub
-    import app  # noqa: E402
+from tests import _stubs  # noqa: E402
 
-    app.db = stub
+_stubs.instalar()
 
 from app.services import sesiones as svc  # noqa: E402
 

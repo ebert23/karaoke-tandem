@@ -15,5 +15,5 @@ def buscar(q: str):
         return []
     try:
         return youtube_client.buscar(q.strip())
-    except Exception as e:
-        raise HTTPException(502, f"No se pudo consultar YouTube: {e}")
+    except youtube_client.ErrorYoutube as e:
+        raise HTTPException(502, str(e))

@@ -45,6 +45,9 @@ def _connect() -> psycopg.Connection:
         row_factory=dict_row,
         autocommit=True,
         prepare_threshold=None,
+        # Sin esto, con la base pausada o inalcanzable el pedido quedaba
+        # colgado hasta que Vercel cortaba la función.
+        connect_timeout=5,
     )
 
 

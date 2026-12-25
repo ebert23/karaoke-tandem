@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from .. import db
+from .. import genero as genero_svc
 from ..curated_data import SUGERENCIAS_POR_GENERO
 from . import grupos as grupos_svc
 from . import usuarios as usuarios_svc
@@ -171,6 +172,12 @@ def crear(id_grupo: str, data) -> dict:
     genero = data.genero.strip()
     link_youtube = data.link_youtube.strip()
     agregado_por = data.agregado_por.strip()
+    if not genero:
+        # Sin internet a propósito: guardar tiene que ser rápido. El
+        # formulario ya pide el género a iTunes al elegir la canción; esto es
+        # solo para cuando se guarda antes de que esa respuesta llegue, y no
+        # suma consultas a la base (solo mira el catálogo de la app).
+        genero = genero_svc.adivinar(titulo, artista, None, usar_internet=False)["genero"]
 
     existente = buscar_duplicada(id_grupo, titulo, artista, link_youtube)
     if existente is not None:
