@@ -135,6 +135,7 @@ export default function RetoModal({ participantes = [], onClose }) {
             <p className="uppercase tracking-widest text-sm font-semibold mb-2 !text-white/90">🎯 Le toca a {elegido}</p>
           )}
           <span className="chip !bg-black/20 !border-white/20 mb-4 inline-block">
+            {reto?.especial ? `${reto.especial} · ` : ""}
             {reto?.categoria} · {reto?.dificultad}
           </span>
           <p className="font-display font-bold text-xl leading-snug mb-4">{reto?.texto}</p>

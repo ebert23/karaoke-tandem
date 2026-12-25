@@ -211,6 +211,25 @@ class RetoOut(BaseModel):
     texto: str
     dificultad: str
     categoria: str
+    # Etiqueta de la fecha especial ("🎄 Navidad", "🎂 Cumpleaños de Ana");
+    # vacío en los retos propios del grupo.
+    especial: str = ""
+
+
+class TemporadaOut(BaseModel):
+    id: str
+    etiqueta: str
+    hasta: str
+
+
+class EspecialesOut(BaseModel):
+    temporada: TemporadaOut | None = None
+    cumpleanero: str = ""
+
+
+class CumpleaneroRequest(MiembroAccionRequest):
+    # Vacío = se termina el festejo de hoy.
+    nombre: str = Field(default="", max_length=40)
 
 
 # --- Ranking / gamificación ---

@@ -154,6 +154,9 @@ export const api = {
   // devuelva el mismo cuando la categoría tiene pocos.
   retoAleatorio: (categoria, excluir) => get(`/retos/aleatorio${qs({ categoria, excluir })}`),
   crearReto: (data) => post("/retos", data),
+  // Temporada activa (Navidad, Fiestas Patrias…) y cumpleañero del día.
+  retosEspeciales: () => get("/retos/especiales"),
+  setCumpleanero: (idUsuarioActor, nombre) => post("/retos/cumpleanero", { id_usuario_actor: idUsuarioActor, nombre }),
   eliminarReto: (idReto, idUsuarioActor) => del(`/retos/${idReto}`, { id_usuario_actor: idUsuarioActor }),
   restaurarRetos: (idUsuarioActor) => post("/retos/restaurar", { id_usuario_actor: idUsuarioActor }),
 

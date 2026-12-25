@@ -14,6 +14,13 @@ const CATEGORIAS = [
   { id: "Shots", emoji: "🥃" },
 ];
 
+// "2026-12-26" → "26 de diciembre". Se arma la fecha a mano (y no con
+// new Date("2026-12-26")) para que no se corra un día por la zona horaria.
+function fechaCorta(iso) {
+  const [a, m, d] = iso.split("-").map(Number);
+  return new Date(a, m - 1, d).toLocaleDateString("es-PE", { day: "numeric", month: "long" });
+}
+
 export default function Retos() {
   const { push } = useToast();
   const { grupo } = useGroup();
@@ -28,6 +35,9 @@ export default function Retos() {
   const [verBaraja, setVerBaraja] = useState(false);
   const [borrando, setBorrando] = useState("");
   const [restaurando, setRestaurando] = useState(false);
+  const [especiales, setEspeciales] = useState({ temporada: null, cumpleanero: "" });
+  const [nombreCumple, setNombreCumple] = useState("");
+  const [guardandoCumple, setGuardandoCumple] = useState(false);
 
   const esAdmin = grupo.admins?.includes(usuario.id) ?? false;
   const familiar = Boolean(grupo.modo_familiar);
@@ -53,10 +63,33 @@ export default function Retos() {
     }
   }
 
+  async function cargarEspeciales() {
+    try {
+      setEspeciales(await api.retosEspeciales());
+    } catch {
+      /* sin fechas especiales la pantalla funciona igual */
+    }
+  }
+
   useEffect(() => {
     cargarBaraja();
+    cargarEspeciales();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function guardarCumple(nombre) {
+    setGuardandoCumple(true);
+    try {
+      setEspeciales(await api.setCumpleanero(usuario.id, nombre));
+      setNombreCumple("");
+      await cargarBaraja();
+      push(nombre ? `¡Hoy celebramos a ${nombre}! 🎂 Hay retos de cumpleaños en la baraja` : "Listo, terminó el festejo", "success");
+    } catch (e) {
+      push(e.message, "error");
+    } finally {
+      setGuardandoCumple(false);
+    }
+  }
 
   async function darReto() {
     setBuscando(true);
@@ -125,9 +158,18 @@ export default function Retos() {
 
   const porCategoria = useMemo(() => {
     const mapa = Object.fromEntries(categorias.map((c) => [c.id, []]));
-    for (const r of baraja) (mapa[r.categoria] ??= []).push(r);
+    for (const r of baraja) if (!r.especial) (mapa[r.categoria] ??= []).push(r);
     return mapa;
   }, [baraja, categorias]);
+
+  // Los de fechas especiales van en su propio bloque: vienen con la app y no
+  // se pueden sacar de la baraja.
+  const porEspecial = useMemo(() => {
+    const mapa = {};
+    for (const r of baraja) if (r.especial) (mapa[r.especial] ??= []).push(r);
+    return mapa;
+  }, [baraja]);
+  const hayEspeciales = Object.keys(porEspecial).length > 0;
 
   const colorCategoria = {
     Normal: "from-cyan-500 to-blue-500",
@@ -144,6 +186,59 @@ export default function Retos() {
         <button onClick={() => setShowForm((s) => !s)} className="btn-ghost">
           <IconPlus /> Crear reto
         </button>
+      </div>
+
+      {/* Fechas especiales: la temporada se activa sola; el cumpleaños lo anota
+          cualquiera del grupo y vale solo por hoy. */}
+      <div className="card p-4 flex flex-col gap-3">
+        {especiales.temporada && (
+          <p className="text-sm">
+            <span className="font-display font-semibold">{especiales.temporada.etiqueta}</span>
+            <span className="text-white/50">
+              {" "}
+              · retos de temporada en la baraja hasta el {fechaCorta(especiales.temporada.hasta)}
+            </span>
+          </p>
+        )}
+        {especiales.cumpleanero ? (
+          <div className="flex items-center gap-3">
+            <p className="text-sm flex-1 min-w-0">
+              🎂 Hoy celebramos a <span className="font-semibold text-neon-pinklight">{especiales.cumpleanero}</span>
+            </p>
+            <button
+              onClick={() => guardarCumple("")}
+              disabled={guardandoCumple}
+              className="btn-ghost !px-3 !py-1.5 !text-xs shrink-0"
+            >
+              Terminar festejo
+            </button>
+          </div>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (nombreCumple.trim()) guardarCumple(nombreCumple.trim());
+            }}
+            className="flex items-end gap-2"
+          >
+            <div className="flex-1 min-w-0">
+              <label htmlFor="nombre-cumple" className="label">
+                🎂 ¿Alguien cumple años hoy?
+              </label>
+              <input
+                id="nombre-cumple"
+                className="input"
+                placeholder="Su nombre"
+                maxLength={40}
+                value={nombreCumple}
+                onChange={(e) => setNombreCumple(e.target.value)}
+              />
+            </div>
+            <button className="btn-primary shrink-0" disabled={guardandoCumple || !nombreCumple.trim()}>
+              {guardandoCumple ? "Un momento…" : "Celebrar"}
+            </button>
+          </form>
+        )}
       </div>
 
       {familiar && (
@@ -187,6 +282,11 @@ export default function Retos() {
         <button onClick={() => setCategoria("")} className={categoria === "" ? "chip-active" : "chip"}>
           Cualquiera
         </button>
+        {hayEspeciales && (
+          <button onClick={() => setCategoria("Especial")} className={categoria === "Especial" ? "chip-active" : "chip"}>
+            ✨ Especiales
+          </button>
+        )}
         {categorias.map((c) => (
           <button key={c.id} onClick={() => setCategoria(c.id)} className={categoria === c.id ? "chip-active" : "chip"}>
             {c.emoji} {c.id}
@@ -202,6 +302,7 @@ export default function Retos() {
         {reto ? (
           <>
             <span className="chip !bg-black/20 !border-white/20 mb-3">
+              {reto.especial ? `${reto.especial} · ` : ""}
               {reto.categoria} · {reto.dificultad}
             </span>
             <p className="font-display font-bold text-xl leading-snug">{reto.texto}</p>
@@ -227,6 +328,21 @@ export default function Retos() {
 
         {verBaraja && (
           <div className="mt-3 flex flex-col gap-4">
+            {Object.entries(porEspecial).map(([etiqueta, lista]) => (
+              <div key={etiqueta}>
+                <p className="text-xs uppercase tracking-wide text-neon-cyan/80 mb-1.5">
+                  {etiqueta} · {lista.length} · {etiqueta.startsWith("🎂") ? "solo por hoy" : "de temporada"}
+                </p>
+                <ul className="flex flex-col gap-1.5">
+                  {lista.map((r) => (
+                    <li key={r.id} className="text-sm text-white/75">
+                      {r.texto}
+                      <span className="text-white/30"> · {r.dificultad}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
             {categorias.map((c) => {
               const lista = porCategoria[c.id] || [];
               return (

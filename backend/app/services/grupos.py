@@ -27,8 +27,12 @@ def _row_to_out(row: dict) -> dict:
         # mano en los tests y en crear().
         "modo": row.get("modo", "grupo"),
         # Mismo motivo del .get(): y además una base sin la migración
-        # (scripts/migrate_modo_familiar.py) no tiene la columna todavía.
+        # (scripts/migrate_retos_especiales.py) no tiene la columna todavía.
         "modo_familiar": bool(row.get("modo_familiar", False)),
+        # Cumpleañero del día (ver retos_especiales.cumpleanero_de_hoy). No
+        # están en GrupoOut: la pantalla los pide aparte, ya resueltos.
+        "cumpleanero": row.get("cumpleanero", "") or "",
+        "cumpleanero_fecha": row.get("cumpleanero_fecha", "") or "",
     }
 
 
@@ -177,7 +181,7 @@ def set_modo_familiar(id_grupo: str, id_usuario_actor: str, activo: bool) -> dic
     except Exception as e:  # psycopg.errors.UndefinedColumn sin importar psycopg acá
         if "modo_familiar" in str(e):
             raise FaltaMigracion(
-                "Falta preparar la base para el modo familiar: corré scripts/migrate_modo_familiar.py"
+                "Falta preparar la base para el modo familiar: corre scripts/migrate_retos_especiales.py"
             ) from e
         raise
     grupo["modo_familiar"] = bool(activo)

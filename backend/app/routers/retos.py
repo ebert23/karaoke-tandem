@@ -2,7 +2,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..deps import get_grupo_id
-from ..schemas import MiembroAccionRequest, RetoCreate, RetoOut
+from ..schemas import CumpleaneroRequest, EspecialesOut, MiembroAccionRequest, RetoCreate, RetoOut
+from ..services import grupos as grupos_svc
 from ..services import retos as svc
 
 router = APIRouter(prefix="/api/retos", tags=["retos"])
@@ -19,6 +20,24 @@ def aleatorio(categoria: str | None = None, excluir: str = "", id_grupo: str = D
     que "Otro reto" no devuelva el mismo en una categoría con pocos."""
     try:
         return svc.aleatorio(id_grupo, categoria, excluir=excluir)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.get("/especiales", response_model=EspecialesOut)
+def especiales(id_grupo: str = Depends(get_grupo_id)):
+    """La temporada activa (Navidad, Fiestas Patrias…) y el cumpleañero de hoy."""
+    return svc.estado_especiales(id_grupo)
+
+
+@router.post("/cumpleanero", response_model=EspecialesOut)
+def cumpleanero(data: CumpleaneroRequest, id_grupo: str = Depends(get_grupo_id)):
+    try:
+        return svc.set_cumpleanero(id_grupo, data.id_usuario_actor, data.nombre)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except grupos_svc.FaltaMigracion as e:
+        raise HTTPException(503, str(e))
     except ValueError as e:
         raise HTTPException(404, str(e))
 

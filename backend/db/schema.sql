@@ -34,7 +34,11 @@ create table if not exists grupos (
     codigo_dj text not null default '',
     -- Modo familiar: oculta los retos de las categorías Picante y Shots
     -- (alcohol) en todo el grupo, sin borrarlos. Se apaga y vuelven.
-    modo_familiar boolean not null default false
+    modo_familiar boolean not null default false,
+    -- Quién cumple años hoy y qué día se anotó (YYYY-MM-DD, hora de Lima):
+    -- los retos de cumpleaños solo salen ese día y después se apagan solos.
+    cumpleanero text not null default '',
+    cumpleanero_fecha text not null default ''
 );
 
 create table if not exists usuarios (

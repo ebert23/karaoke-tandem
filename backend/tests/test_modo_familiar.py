@@ -45,6 +45,12 @@ def _grupo(familiar: bool, admins=("U-admin",)) -> dict:
 
 
 class RetosModoFamiliarTest(unittest.TestCase):
+    def setUp(self):
+        # Sin fechas especiales de por medio: acá se prueba solo el filtro.
+        parche = patch.object(retos_svc.especiales, "especiales_de_hoy", return_value=[])
+        parche.start()
+        self.addCleanup(parche.stop)
+
     def _listar(self, familiar: bool, **kwargs):
         with patch.object(retos_svc.db, "fetch_all", return_value=BARAJA), patch.object(
             retos_svc.grupos_svc, "get_por_id", return_value=_grupo(familiar)

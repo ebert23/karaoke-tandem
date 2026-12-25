@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 from .. import db
+from .. import retos_especiales as especiales
 from ..curated_data import DEFAULT_RETOS
 from . import grupos as grupos_svc
 from .ids import new_id
@@ -60,16 +61,39 @@ def es_familiar(id_grupo: str) -> bool:
     return bool(grupo and grupo.get("modo_familiar"))
 
 
-def listar(id_grupo: str, categoria: str | None = None, respetar_modo_familiar: bool = True) -> list[dict]:
-    """Retos del grupo. En modo familiar no salen los Picante ni los Shots
-    (salvo para los chequeos internos, que pasan respetar_modo_familiar=False
-    y necesitan ver la baraja completa)."""
+def listar(
+    id_grupo: str,
+    categoria: str | None = None,
+    respetar_modo_familiar: bool = True,
+    incluir_especiales: bool = True,
+) -> list[dict]:
+    """Retos del grupo, más los de fechas especiales que valen hoy (temporada
+    y cumpleaños, ver retos_especiales.py).
+
+    En modo familiar no salen los Picante ni los Shots. Los chequeos internos
+    (duplicados, restaurar) pasan respetar_modo_familiar=False e
+    incluir_especiales=False porque necesitan la baraja propia completa.
+    `categoria="Especial"` devuelve solo los de fechas especiales.
+    """
     rows = [_row_to_out(r) for r in db.fetch_all("SELECT * FROM retos WHERE id_grupo = %s", (id_grupo,))]
-    if respetar_modo_familiar and es_familiar(id_grupo):
+    grupo = None
+    if incluir_especiales or respetar_modo_familiar:
+        grupo = grupos_svc.get_por_id(id_grupo)
+    if incluir_especiales:
+        rows += especiales.especiales_de_hoy(grupo)
+    if respetar_modo_familiar and grupo and grupo.get("modo_familiar"):
         rows = [r for r in rows if r["categoria"].lower() not in CATEGORIAS_ADULTAS]
-    if categoria:
+    if categoria and categoria.lower() == "especial":
+        rows = [r for r in rows if r.get("especial")]
+    elif categoria:
         rows = [r for r in rows if r["categoria"].lower() == categoria.lower()]
     return rows
+
+
+# Mientras haya retos de fecha especial, uno de cada dos sorteos sale de ahí:
+# son pocos al lado de la baraja completa y, sin este empujón, en una noche
+# de Navidad casi no aparecerían.
+PROB_ESPECIAL = 0.5
 
 
 def aleatorio(id_grupo: str, categoria: str | None = None, excluir: str = "") -> dict:
@@ -83,8 +107,50 @@ def aleatorio(id_grupo: str, categoria: str | None = None, excluir: str = "") ->
     disponibles = listar(id_grupo, categoria)
     if not disponibles:
         raise ValueError("No hay retos disponibles para esa categoría")
-    otros = [r for r in disponibles if r["id"] != excluir]
-    return random.choice(otros or disponibles)
+    otros = [r for r in disponibles if r["id"] != excluir] or disponibles
+    especiales_hoy = [r for r in otros if r.get("especial")]
+    if especiales_hoy and len(especiales_hoy) < len(otros) and random.random() < PROB_ESPECIAL:
+        return random.choice(especiales_hoy)
+    return random.choice(otros)
+
+
+def set_cumpleanero(id_grupo: str, id_usuario_actor: str, nombre: str) -> dict:
+    """Anota quién cumple años hoy (vacío = se terminó el festejo).
+
+    Lo puede hacer cualquier miembro del grupo: es para celebrar, no borra ni
+    cambia nada de nadie, y al día siguiente se apaga solo.
+    """
+    grupo = grupos_svc.get_por_id(id_grupo)
+    if grupo is None:
+        raise ValueError("Grupo no encontrado")
+    if grupos_svc.usuarios_svc.get_por_id(id_grupo, id_usuario_actor) is None:
+        raise PermissionError("Solo alguien del grupo puede anotar un cumpleaños")
+    nombre = " ".join((nombre or "").split())[:40]
+    fecha = especiales.hoy_lima().isoformat() if nombre else ""
+    try:
+        db.execute(
+            "UPDATE grupos SET cumpleanero = %s, cumpleanero_fecha = %s WHERE id = %s",
+            (nombre, fecha, id_grupo),
+        )
+    except Exception as e:  # columna que falta: la base no corrió la migración
+        if "cumpleanero" in str(e):
+            raise grupos_svc.FaltaMigracion(
+                "Falta preparar la base para los cumpleaños: corre scripts/migrate_retos_especiales.py"
+            ) from e
+        raise
+    return estado_especiales(id_grupo)
+
+
+def estado_especiales(id_grupo: str) -> dict:
+    """Lo que la pantalla de retos necesita para mostrar la fecha especial."""
+    grupo = grupos_svc.get_por_id(id_grupo)
+    temporada = especiales.temporada_activa()
+    return {
+        "temporada": (
+            {"id": temporada["id"], "etiqueta": temporada["etiqueta"], "hasta": temporada["hasta"]} if temporada else None
+        ),
+        "cumpleanero": especiales.cumpleanero_de_hoy(grupo),
+    }
 
 
 def crear(id_grupo: str, texto: str, dificultad: str, categoria: str) -> dict:
@@ -92,7 +158,7 @@ def crear(id_grupo: str, texto: str, dificultad: str, categoria: str) -> dict:
     if categoria.lower() in CATEGORIAS_ADULTAS and es_familiar(id_grupo):
         raise RetoNoPermitido("El grupo está en modo familiar: no se pueden agregar retos Picante ni Shots")
     clave = _clave(texto)
-    for existente in listar(id_grupo, respetar_modo_familiar=False):
+    for existente in listar(id_grupo, respetar_modo_familiar=False, incluir_especiales=False):
         if _clave(existente["texto"]) == clave:
             raise RetoDuplicado(f'Ese reto ya está en la baraja: "{existente["texto"]}"')
 
@@ -122,7 +188,7 @@ def restaurar_defaults(id_grupo: str, id_usuario_actor: str) -> int:
     if not grupos_svc.es_admin(grupo, id_usuario_actor):
         raise PermissionError("Solo un admin del grupo puede traer los retos que faltan")
 
-    existentes = {_clave(r["texto"]) for r in listar(id_grupo, respetar_modo_familiar=False)}
+    existentes = {_clave(r["texto"]) for r in listar(id_grupo, respetar_modo_familiar=False, incluir_especiales=False)}
     faltantes = [
         (new_id("R"), id_grupo, texto, dificultad, categoria)
         for texto, dificultad, categoria in DEFAULT_RETOS
@@ -143,6 +209,8 @@ def eliminar(id_grupo: str, id_reto: str, id_usuario_actor: str) -> None:
     defecto no son de nadie), así que no hay a quién más darle el permiso sin
     dejar que cualquiera le vacíe la baraja al grupo.
     """
+    if especiales.es_especial(id_reto):
+        raise PermissionError("Los retos de fechas especiales vienen con la app y no se pueden sacar")
     row = db.fetch_one("SELECT * FROM retos WHERE id = %s AND id_grupo = %s", (id_reto, id_grupo))
     if row is None:
         raise ValueError("Reto no encontrado en este grupo")
