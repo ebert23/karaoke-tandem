@@ -23,11 +23,11 @@ OTROS = "Otros"
 # latino urbano" tiene que caer en Reggaetón antes que en Pop.
 _REGLAS = [
     (("urbano", "reggaet", "dembow"), "Reggaetón"),
-    (("salsa", "tropical", "merengue", "bachata"), "Salsa"),
+    (("salsa", "tropical"), "Salsa"),
     (("cumbia",), "Cumbia"),
-    (("regional mexicano", "norten", "banda", "ranchera", "mariachi", "grupera"), "Banda"),
+    (("regional mexicano", "norten", "banda", "ranchera", "mariachi", "grupera", "corrido"), "Banda"),
     (("balada", "bolero", "romantic"), "Balada"),
-    (("rock", "alternativ", "metal", "punk", "indie"), "Rock"),
+    (("rock", "alternativ", "metal", "punk", "indie", "grunge"), "Rock"),
     (("r&b", "soul", "funk"), "R&B"),
     (("hip-hop", "hip hop", "rap", "trap"), "Rap"),
     (("electr", "dance", "house", "techno"), "Electrónica"),
@@ -50,18 +50,25 @@ def traducir_genero_itunes(nombre: str) -> str:
     return nombre.strip().title()
 
 
-def _artistas_curados() -> dict[str, str]:
-    mapa = {}
+def _catalogo_curado() -> tuple[dict[tuple[str, str], str], dict[str, str]]:
+    """(canción → género, artista → género más común) de las colecciones,
+    que le ponen género a cada canción. Las sugerencias por género solo se
+    usan para artistas que no aparecen en ninguna colección."""
+    por_cancion: dict[tuple[str, str], str] = {}
+    por_artista: dict[str, Counter] = {}
+    for col in curated_data.COLECCIONES:
+        for titulo, artista, genero in col["canciones"]:
+            g = traducir_genero_itunes(genero)
+            por_cancion.setdefault((_norm(titulo), _norm(artista)), g)
+            por_artista.setdefault(_norm(artista), Counter())[g] += 1
+    artistas = {a: c.most_common(1)[0][0] for a, c in por_artista.items()}
     for genero, pares in curated_data.SUGERENCIAS_POR_GENERO.items():
         for _, artista in pares:
-            mapa.setdefault(_norm(artista), genero)
-    for col in curated_data.COLECCIONES:
-        for _, artista, genero in col["canciones"]:
-            mapa.setdefault(_norm(artista), genero)
-    return mapa
+            artistas.setdefault(_norm(artista), traducir_genero_itunes(genero))
+    return por_cancion, artistas
 
 
-_CURADOS = _artistas_curados()
+_CURADO_CANCION, _CURADO_ARTISTA = _catalogo_curado()
 
 
 def _del_grupo(id_grupo: str, artista: str) -> str:
@@ -97,8 +104,11 @@ def adivinar(titulo: str, artista: str, id_grupo: str | None = None, usar_intern
         genero = _del_grupo(id_grupo, artista)
         if genero:
             return {"genero": genero, "fuente": "grupo"}
-    if artista and _norm(artista) in _CURADOS:
-        return {"genero": _CURADOS[_norm(artista)], "fuente": "catalogo"}
+    clave = (_norm(titulo), _norm(artista))
+    if clave in _CURADO_CANCION:
+        return {"genero": _CURADO_CANCION[clave], "fuente": "catalogo"}
+    if artista and _norm(artista) in _CURADO_ARTISTA:
+        return {"genero": _CURADO_ARTISTA[_norm(artista)], "fuente": "catalogo"}
     if usar_internet and (titulo or artista):
         genero = _de_itunes(titulo, artista)
         if genero:

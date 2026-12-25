@@ -64,6 +64,12 @@ class AdivinarTest(unittest.TestCase):
         self.assertEqual(r["fuente"], "catalogo")
         itunes.assert_not_called()
 
+    def test_catalogo_usa_el_genero_de_la_cancion(self):
+        with patch.object(genero.db, "fetch_all", return_value=[]):
+            self.assertEqual(genero.adivinar("Vivir mi vida", "Marc Anthony", None)["genero"], "Salsa")
+            # Los géneros del catálogo quedan en la lista de la app.
+            self.assertIn(genero.adivinar("x", "Bad Bunny", None)["genero"], {"Reggaetón", "Pop", "Rap"})
+
     def test_despues_itunes(self):
         respuesta = MagicMock()
         respuesta.json.return_value = {
