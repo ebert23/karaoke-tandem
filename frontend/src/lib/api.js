@@ -60,7 +60,9 @@ async function request(path, options = {}) {
     } catch {
       /* respuesta sin JSON */
     }
-    throw new Error(detail);
+    const err = new Error(detail);
+    err.status = res.status; // p. ej. 503 = falta una migración en la base
+    throw err;
   }
   if (res.status === 204) return null;
   return res.json();
@@ -145,6 +147,10 @@ export const api = {
   votarTurno: (id, idCancion, idUsuario, puntuacion) =>
     post(`/sesiones/${id}/canciones/${idCancion}/votar_turno`, { id_usuario: idUsuario, puntuacion }),
   votosTurno: (id, idCancion) => get(`/sesiones/${id}/canciones/${idCancion}/votos_turno`),
+  // Reacciones en vivo, por fila de turno (no por canción).
+  reaccionar: (id, idFila, idUsuario, tipo) =>
+    post(`/sesiones/${id}/turnos/${idFila}/reacciones`, { id_usuario: idUsuario, tipo }),
+  reacciones: (id, idFila, desde = 0) => get(`/sesiones/${id}/turnos/${idFila}/reacciones${qs({ desde })}`),
   marcarCantada: (id, idCancion, puntuacion) =>
     post(`/sesiones/${id}/canciones/${idCancion}/cantada`, { puntuacion: puntuacion ?? null }),
   crearDuelo: (id, idUsuarioActor, ladoA, ladoB, idCancion = null) =>

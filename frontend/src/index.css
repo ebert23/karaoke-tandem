@@ -134,3 +134,75 @@ body::before {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
+
+/* --- Reacciones en vivo --------------------------------------------------- */
+/* Celular: el botón se hunde al tocarlo y el emoji sale volando hacia arriba. */
+.reaccion-boton {
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.reaccion-boton:active {
+  transform: scale(0.92);
+}
+@media (hover: hover) and (pointer: fine) {
+  .reaccion-boton:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+  }
+}
+.reaccion-chispa {
+  transform: translateX(-50%);
+  animation: reaccionChispa 850ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+@keyframes reaccionChispa {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.7); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -70px) scale(1.25); }
+}
+
+/* TV: cada reacción sube desde abajo con un vaivén y se apaga arriba. La
+   duración y el vaivén los pone cada elemento (style). */
+.reaccion-flota {
+  transform: translateX(-50%);
+  animation-name: reaccionFlota;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
+}
+@keyframes reaccionFlota {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(0.6); }
+  10% { opacity: 1; transform: translate(-50%, -6vh) scale(1); }
+  55% { transform: translate(calc(-50% + var(--deriva)), -38vh) scale(1); }
+  80% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(calc(-50% - var(--deriva) * 0.5), -70vh) scale(0.9); }
+}
+.reaccion-otra-badge {
+  animation: reaccionBadge 420ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes reaccionBadge {
+  0% { opacity: 0; transform: scale(0.9); }
+  60% { opacity: 1; transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+/* Movimiento reducido: sin vuelo, solo aparecen y se apagan donde están. El
+   !important le gana a la regla global de arriba que apaga las animaciones. */
+@media (prefers-reduced-motion: reduce) {
+  .reaccion-flota {
+    bottom: 22vh;
+    animation-name: reaccionAparece !important;
+    animation-duration: 2s !important;
+  }
+  .reaccion-chispa {
+    animation: reaccionAparece 700ms ease forwards !important;
+  }
+  .reaccion-boton:active {
+    transform: none;
+  }
+}
+@keyframes reaccionAparece {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; }
+}

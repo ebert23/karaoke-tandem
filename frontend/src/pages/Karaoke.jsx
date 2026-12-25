@@ -5,6 +5,7 @@ import RetoModal from "../components/RetoModal.jsx";
 import CastYoutubeButton from "../components/CastYoutubeButton.jsx";
 import { DueloEnCurso, DueloResultado, DueloSetup } from "../components/Duelo.jsx";
 import YouTubePlayer from "../components/YouTubePlayer.jsx";
+import { BotonesReaccion } from "../components/Reacciones.jsx";
 import { useGroup } from "../lib/GroupContext.jsx";
 import { useIdentity } from "../lib/IdentityContext.jsx";
 import { useToast } from "../lib/ToastContext.jsx";
@@ -710,6 +711,7 @@ export default function Karaoke() {
           </div>
           {/* key por fila: los dos lados de un duelo son la misma canción, y sin
               esto la votación del lado B arrancaba mostrando los votos del A. */}
+          <BotonesReaccion key={`r-${pendiente.id}`} sesion={sesion} pendiente={pendiente} usuario={usuario} />
           <VotacionEnVivo key={pendiente.id} sesion={sesion} pendiente={pendiente} usuario={usuario} onListoParaMarcar={setHayVotos} />
         </>
       ) : armandoDuelo && esAdmin ? (

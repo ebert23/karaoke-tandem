@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import QRCode from "qrcode";
 import YouTubePlayer from "../components/YouTubePlayer.jsx";
+import { LluviaReacciones } from "../components/Reacciones.jsx";
 import { useGroup } from "../lib/GroupContext.jsx";
 import { useToast } from "../lib/ToastContext.jsx";
 import { api } from "../lib/api.js";
@@ -246,6 +247,8 @@ function TVGrupo() {
           ))}
         </div>
       )}
+
+      {pendiente && <LluviaReacciones key={pendiente.id} sesion={sesion} pendiente={pendiente} />}
 
       {pendiente && (
         <div className="absolute bottom-4 right-4">

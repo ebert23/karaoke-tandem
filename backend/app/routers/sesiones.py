@@ -9,6 +9,9 @@ from ..schemas import (
     ColaRequest,
     MarcarCantadaRequest,
     MoverColaRequest,
+    ReaccionAceptadaOut,
+    ReaccionesOut,
+    ReaccionRequest,
     SesionCreate,
     SesionOut,
     SesionUnirseRequest,
@@ -17,6 +20,7 @@ from ..schemas import (
     VotosTurnoOut,
 )
 from ..services import grupos as grupos_svc
+from ..services import reacciones as reacciones_svc
 from ..services import sesiones as svc
 
 router = APIRouter(prefix="/api/sesiones", tags=["sesiones"])
@@ -126,6 +130,24 @@ def votos_turno(id_sesion: str, id_cancion: str, id_grupo: str = Depends(get_gru
         return svc.votos_turno(id_grupo, id_sesion, id_cancion)
     except ValueError as e:
         raise HTTPException(404, str(e))
+
+
+@router.post("/{id_sesion}/turnos/{id_fila}/reacciones", response_model=ReaccionAceptadaOut)
+def reaccionar(id_sesion: str, id_fila: int, data: ReaccionRequest, id_grupo: str = Depends(get_grupo_id)):
+    try:
+        return reacciones_svc.reaccionar(id_grupo, id_sesion, id_fila, data.id_usuario, data.tipo)
+    except reacciones_svc.FaltaMigracion as e:
+        raise HTTPException(503, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/{id_sesion}/turnos/{id_fila}/reacciones", response_model=ReaccionesOut)
+def reacciones(id_sesion: str, id_fila: int, desde: int = 0, id_grupo: str = Depends(get_grupo_id)):
+    try:
+        return reacciones_svc.listar(id_grupo, id_sesion, id_fila, max(0, desde))
+    except reacciones_svc.FaltaMigracion as e:
+        raise HTTPException(503, str(e))
 
 
 @router.post("/{id_sesion}/canciones/{id_cancion}/cantada", response_model=CancionSesionOut)

@@ -143,6 +143,19 @@ create table if not exists votos_turno (
 );
 create index if not exists idx_votos_turno_sesion on votos_turno(id_sesion);
 
+-- Reacciones en vivo (aplausos, fuego, "¡otra!") a UNA interpretación.
+create table if not exists reacciones (
+    id bigserial primary key,
+    id_grupo text not null references grupos(id),
+    id_sesion text not null references sesiones(id_sesion),
+    id_fila bigint not null references canciones_sesion(id) on delete cascade,
+    id_usuario text not null,
+    nombre text not null default '',
+    tipo text not null,
+    creado timestamptz not null default now()
+);
+create index if not exists idx_reacciones_fila on reacciones(id_fila, id);
+
 create table if not exists retos (
     id text primary key,
     id_grupo text not null references grupos(id),

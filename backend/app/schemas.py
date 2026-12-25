@@ -343,6 +343,27 @@ class VotosTurnoOut(BaseModel):
     promedio: float | None
 
 
+class ReaccionRequest(BaseModel):
+    id_usuario: str
+    tipo: str = Field(min_length=1, max_length=20)
+
+
+class ReaccionAceptadaOut(BaseModel):
+    aceptada: bool
+
+
+class ReaccionOut(BaseModel):
+    id: int
+    tipo: str
+    nombre: str
+
+
+class ReaccionesOut(BaseModel):
+    reacciones: list[ReaccionOut]
+    totales: dict[str, int]
+    ultimo: int
+
+
 # --- Modo salón: mesas, pedidos, vista del DJ ---
 class DjEntrarRequest(BaseModel):
     codigo: str = Field(min_length=8, max_length=120)
