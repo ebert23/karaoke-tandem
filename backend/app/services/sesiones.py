@@ -105,6 +105,10 @@ def quitar_participante(id_grupo: str, id_sesion: str, nombre: str) -> None:
 
 def _turno_dict(row: dict, cancion: dict | None) -> dict:
     return {
+        # Duelo (vacío si es un turno normal) y de qué lado canta esta fila.
+        # .get(): una base sin la migración de duelos no tiene las columnas.
+        "id_duelo": row.get("id_duelo", "") or "",
+        "lado": row.get("lado", "") or "",
         # id de la fila: desde que una canción se puede repetir en la misma
         # noche, id_cancion ya no alcanza para distinguir un turno de otro
         # (el front lo necesita para no pisar la vuelta anterior en la lista).
@@ -143,7 +147,7 @@ def agregar_a_cola(id_grupo: str, id_sesion: str, id_cancion: str, cantantes: li
     # cola, porque no se sabría cuál se está moviendo o quitando.
     en_juego = db.fetch_one(
         "SELECT id FROM canciones_sesion WHERE id_sesion = %s AND id_cancion = %s "
-        "AND estado IN ('Pendiente', 'En cola') LIMIT 1",
+        "AND estado IN ('Pendiente', 'En cola', 'Espera') LIMIT 1",
         (id_sesion, id_cancion),
     )
     if en_juego is not None:
@@ -396,6 +400,114 @@ def votos_turno(id_grupo: str, id_sesion: str, id_cancion: str) -> dict:
     return {"votos": votos, "promedio": promedio}
 
 
+def _lista_de_nombres(nombres: list[str]) -> list[str]:
+    vistos, out = set(), []
+    for n in nombres:
+        n = " ".join((n or "").split())
+        if n and n.lower() not in vistos:
+            vistos.add(n.lower())
+            out.append(n)
+    return out
+
+
+def crear_duelo(
+    id_grupo: str,
+    id_sesion: str,
+    id_usuario_actor: str,
+    lado_a: list[str],
+    lado_b: list[str],
+    id_cancion: str | None = None,
+) -> dict:
+    """Arma un duelo: los dos lados cantan la misma canción, uno detrás del
+    otro, y el público vota cada interpretación como siempre.
+
+    Se crean las dos filas de una vez: la del lado A queda Pendiente (se canta
+    ya) y la del lado B en 'Espera', con turno 0, para que no aparezca en la
+    cola ni en la playlist. Al marcar cantada la A, la B pasa a Pendiente sola
+    (ver marcar_cantada). El duelo no mueve la rotación de turnos normal: es
+    un extra en la noche, no le quita el turno a nadie.
+
+    Sin id_cancion se sortea una del catálogo, priorizando las que todavía no
+    salieron esta noche.
+    """
+    _requiere_admin(id_grupo, id_usuario_actor)
+    sesion_row = db.fetch_one("SELECT * FROM sesiones WHERE id_sesion = %s", (id_sesion,))
+    if sesion_row is None or sesion_row["id_grupo"] != id_grupo:
+        raise ValueError("Sesión no encontrada")
+    if sesion_row["estado"] != "Activa":
+        raise ValueError("La sesión no está activa")
+
+    lado_a, lado_b = _lista_de_nombres(lado_a), _lista_de_nombres(lado_b)
+    if not lado_a or not lado_b:
+        raise ValueError("Cada lado del duelo necesita al menos una persona")
+    if {n.lower() for n in lado_a} & {n.lower() for n in lado_b}:
+        raise ValueError("Una persona no puede estar en los dos lados del duelo")
+
+    pendiente = db.fetch_one(
+        "SELECT id FROM canciones_sesion WHERE id_sesion = %s AND estado IN ('Pendiente', 'Espera') LIMIT 1",
+        (id_sesion,),
+    )
+    if pendiente is not None:
+        raise ValueError("Termina el turno que está en curso antes de empezar un duelo")
+
+    turnos_previos = db.fetch_all("SELECT id_cancion, estado FROM canciones_sesion WHERE id_sesion = %s", (id_sesion,))
+    if id_cancion:
+        if db.fetch_one("SELECT id FROM canciones WHERE id = %s AND id_grupo = %s", (id_cancion, id_grupo)) is None:
+            raise ValueError("Esa canción no está en la lista del grupo")
+        if any(t["id_cancion"] == id_cancion and t["estado"] == "En cola" for t in turnos_previos):
+            raise ValueError("Esa canción ya está en la cola: elige otra para el duelo")
+        cancion = {"id": id_cancion}
+    else:
+        todas = canciones_svc.listar(id_grupo)
+        if not todas:
+            raise ValueError("No hay canciones en la lista: agrega alguna para poder sortear")
+        usadas = {t["id_cancion"] for t in turnos_previos}
+        cancion = random.choice([c for c in todas if c["id"] not in usadas] or todas)
+
+    id_duelo = new_id("D")
+    nuevo_turno = len(turnos_previos) + 1
+    try:
+        row_a = _insertar_duelo(id_sesion, id_grupo, cancion["id"], nuevo_turno, lado_a, lado_b, id_duelo)
+    except Exception as e:  # columnas que faltan: la base no corrió la migración de duelos
+        if "id_duelo" in str(e) or "lado" in str(e):
+            raise grupos_svc.FaltaMigracion(
+                "Falta preparar la base para los duelos: corre scripts/migrate_duelos.py"
+            ) from e
+        raise
+    return _turno_to_out(row_a)
+
+
+def _insertar_duelo(
+    id_sesion: str, id_grupo: str, id_cancion: str, turno: int, lado_a: list[str], lado_b: list[str], id_duelo: str
+) -> dict:
+    row_a = db.fetch_one(
+        "INSERT INTO canciones_sesion "
+        "(id_sesion, id_grupo, id_cancion, orden, turno, cantada_por, puntuacion, estado, id_duelo, lado) "
+        "VALUES (%s, %s, %s, 0, %s, %s, NULL, 'Pendiente', %s, 'A') RETURNING *",
+        (id_sesion, id_grupo, id_cancion, turno, ", ".join(lado_a), id_duelo),
+    )
+    db.execute(
+        "INSERT INTO canciones_sesion "
+        "(id_sesion, id_grupo, id_cancion, orden, turno, cantada_por, puntuacion, estado, id_duelo, lado) "
+        "VALUES (%s, %s, %s, 0, 0, %s, NULL, 'Espera', %s, 'B')",
+        (id_sesion, id_grupo, id_cancion, ", ".join(lado_b), id_duelo),
+    )
+    return row_a
+
+
+def _promover_lado_b(row_a: dict) -> None:
+    """Terminado el lado A, el lado B pasa a cantar con el turno siguiente."""
+    cantidad = db.fetch_one(
+        "SELECT COUNT(*) AS n FROM canciones_sesion WHERE id_sesion = %s AND estado <> 'Espera'",
+        (row_a["id_sesion"],),
+    )["n"]
+    db.execute(
+        "UPDATE canciones_sesion SET estado = 'Pendiente', turno = %s "
+        "WHERE id_sesion = %s AND id_duelo = %s AND lado = 'B' AND estado = 'Espera'",
+        (cantidad + 1, row_a["id_sesion"], row_a["id_duelo"]),
+    )
+
+
 def marcar_cantada(id_grupo: str, id_sesion: str, id_cancion: str, puntuacion: int | None) -> dict:
     row = _turno_pendiente(id_sesion, id_cancion)
     if row["id_grupo"] != id_grupo:
@@ -422,6 +534,9 @@ def marcar_cantada(id_grupo: str, id_sesion: str, id_cancion: str, puntuacion: i
         usuario = usuarios_svc.get_or_create(id_grupo, nombre)
         usuarios_svc.sumar_puntos(usuario["id"], puntuacion_final)
 
+    if row.get("id_duelo") and row.get("lado") == "A":
+        _promover_lado_b(row)
+
     row["puntuacion"] = puntuacion_final
     row["estado"] = "Cantada"
     return _turno_to_out(row)
@@ -432,6 +547,13 @@ def saltar(id_grupo: str, id_sesion: str, id_cancion: str) -> dict:
     if row["id_grupo"] != id_grupo:
         raise ValueError("No hay un turno pendiente para esa canción en esta sesión")
     db.execute("UPDATE canciones_sesion SET estado = 'Saltada' WHERE id = %s", (row["id"],))
+    # Saltar el lado A suspende el duelo: el lado B que esperaba ya no tiene
+    # contra quién medirse. Esa fila nunca se cantó, así que se borra.
+    if row.get("id_duelo") and row.get("lado") == "A":
+        db.execute(
+            "DELETE FROM canciones_sesion WHERE id_sesion = %s AND id_duelo = %s AND lado = 'B' AND estado = 'Espera'",
+            (id_sesion, row["id_duelo"]),
+        )
     row["estado"] = "Saltada"
     return _turno_to_out(row)
 
@@ -450,13 +572,40 @@ def historial(id_grupo: str) -> list[dict]:
     return [_sesion_row_to_out(r) for r in rows]
 
 
+def _promedios_de_duelos(id_sesion: str, rows: list[dict]) -> dict[int, float]:
+    """Promedio exacto de votos de cada fila de duelo ya cantada.
+
+    La puntuación guardada se redondea a entero, y en un duelo un 7,4 contra
+    un 7,2 terminaría en empate: para decidir el ganador hace falta el
+    decimal. Una sola consulta para toda la noche.
+    """
+    filas = [r for r in rows if r.get("id_duelo") and r["estado"] == "Cantada"]
+    if not filas:
+        return {}
+    votos = db.fetch_all(
+        "SELECT id_cancion, turno, AVG(puntuacion)::float AS promedio FROM votos_turno "
+        "WHERE id_sesion = %s GROUP BY id_cancion, turno",
+        (id_sesion,),
+    )
+    por_turno = {(v["id_cancion"], v["turno"]): v["promedio"] for v in votos}
+    return {
+        r["id"]: round(por_turno.get((r["id_cancion"], r["turno"]), r["puntuacion"] or 0), 2)
+        for r in filas
+    }
+
+
 def detalle(id_grupo: str, id_sesion: str) -> list[dict]:
     rows = db.fetch_all(
         "SELECT * FROM canciones_sesion WHERE id_sesion = %s AND id_grupo = %s "
         "ORDER BY turno ASC, orden ASC, id ASC",
         (id_sesion, id_grupo),
     )
-    return _turnos_to_out(rows)
+    out = _turnos_to_out(rows)
+    promedios = _promedios_de_duelos(id_sesion, rows)
+    for t in out:
+        if t["id"] in promedios:
+            t["promedio_duelo"] = promedios[t["id"]]
+    return out
 
 
 # ---------------------------------------------------------------------------

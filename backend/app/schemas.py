@@ -197,6 +197,11 @@ class CancionSesionOut(BaseModel):
     puntuacion: int | None
     estado: str
     cancion: CancionOut | None = None
+    # Duelo: id compartido por las dos filas, lado "A" o "B", y el promedio
+    # exacto de votos (solo en duelos ya cantados, para desempatar).
+    id_duelo: str = ""
+    lado: str = ""
+    promedio_duelo: float | None = None
 
 
 # --- Retos ---
@@ -303,6 +308,13 @@ class SiguienteRequest(ColaAccionRequest):
     # con el bundle viejo en caché sigue mandando el request sin "modo", y
     # con un default "cola" se le rompía con un 400 al quedarse sin cola.
     modo: str | None = Field(default=None, pattern="^(cola|aleatorio)$")
+
+
+class DueloCreate(ColaAccionRequest):
+    lado_a: list[str] = Field(min_length=1, max_length=8)
+    lado_b: list[str] = Field(min_length=1, max_length=8)
+    # Vacío = canción sorpresa del catálogo.
+    id_cancion: str | None = None
 
 
 class MoverColaRequest(ColaAccionRequest):

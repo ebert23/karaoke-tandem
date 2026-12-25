@@ -119,7 +119,12 @@ create table if not exists canciones_sesion (
     -- Cuándo se pidió y cuándo sonó. Con la segunda el DJ puede ver "esta ya
     -- se cantó hace 40 min" cuando otra mesa pide la misma canción.
     fecha_pedido text not null default '',
-    fecha_cantada text not null default ''
+    fecha_cantada text not null default '',
+    -- Duelos: dos filas con el mismo id_duelo, la misma canción y lado 'A' o
+    -- 'B'. La B espera en estado 'Espera' (turno 0) hasta que se marca
+    -- cantada la A; ahí pasa a 'Pendiente'. Ver services/sesiones.py::crear_duelo.
+    id_duelo text not null default '',
+    lado text not null default ''
 );
 create index if not exists idx_cs_sesion on canciones_sesion(id_sesion);
 create index if not exists idx_cs_grupo on canciones_sesion(id_grupo);

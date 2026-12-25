@@ -145,6 +145,8 @@ export const api = {
   votosTurno: (id, idCancion) => get(`/sesiones/${id}/canciones/${idCancion}/votos_turno`),
   marcarCantada: (id, idCancion, puntuacion) =>
     post(`/sesiones/${id}/canciones/${idCancion}/cantada`, { puntuacion: puntuacion ?? null }),
+  crearDuelo: (id, idUsuarioActor, ladoA, ladoB, idCancion = null) =>
+    post(`/sesiones/${id}/duelos`, { id_usuario_actor: idUsuarioActor, lado_a: ladoA, lado_b: ladoB, id_cancion: idCancion }),
   saltarCancion: (id, idCancion) => post(`/sesiones/${id}/canciones/${idCancion}/saltar`),
   finalizarSesion: (id) => post(`/sesiones/${id}/finalizar`),
 

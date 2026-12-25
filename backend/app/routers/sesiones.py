@@ -5,6 +5,7 @@ from ..deps import get_grupo_id
 from ..schemas import (
     CancionSesionOut,
     ColaAccionRequest,
+    DueloCreate,
     ColaRequest,
     MarcarCantadaRequest,
     MoverColaRequest,
@@ -15,6 +16,7 @@ from ..schemas import (
     VotarTurnoRequest,
     VotosTurnoOut,
 )
+from ..services import grupos as grupos_svc
 from ..services import sesiones as svc
 
 router = APIRouter(prefix="/api/sesiones", tags=["sesiones"])
@@ -93,6 +95,19 @@ def siguiente(id_sesion: str, data: SiguienteRequest, id_grupo: str = Depends(ge
         return svc.siguiente_cancion(id_grupo, id_sesion, data.id_usuario_actor, data.modo)
     except PermissionError as e:
         raise HTTPException(403, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/{id_sesion}/duelos", response_model=CancionSesionOut)
+def crear_duelo(id_sesion: str, data: DueloCreate, id_grupo: str = Depends(get_grupo_id)):
+    """Empieza un duelo y devuelve el turno del lado A, que ya queda en curso."""
+    try:
+        return svc.crear_duelo(id_grupo, id_sesion, data.id_usuario_actor, data.lado_a, data.lado_b, data.id_cancion)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except grupos_svc.FaltaMigracion as e:
+        raise HTTPException(503, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
 

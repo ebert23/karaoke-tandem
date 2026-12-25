@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { IconBell, IconCheck, IconClock, IconDice, IconPlus, IconSkip, IconTrash, IconUsers } from "../components/Icons.jsx";
 import RetoModal from "../components/RetoModal.jsx";
 import CastYoutubeButton from "../components/CastYoutubeButton.jsx";
+import { DueloEnCurso, DueloResultado, DueloSetup } from "../components/Duelo.jsx";
 import YouTubePlayer from "../components/YouTubePlayer.jsx";
 import { useGroup } from "../lib/GroupContext.jsx";
 import { useIdentity } from "../lib/IdentityContext.jsx";
@@ -279,6 +280,11 @@ export default function Karaoke() {
   const [moviendoCola, setMoviendoCola] = useState("");
   const [marcando, setMarcando] = useState(false);
   const [mostrarReto, setMostrarReto] = useState(false);
+  // Reto de fin de duelo: a quién le toca (los que perdieron, o todos si empate).
+  const [retoPara, setRetoPara] = useState(null);
+  const [armandoDuelo, setArmandoDuelo] = useState(false);
+  const [creandoDuelo, setCreandoDuelo] = useState(false);
+  const [dueloCerrado, setDueloCerrado] = useState(null); // id del resultado ya visto en este celular
   const [proximoUmbralReto, setProximoUmbralReto] = useState(null);
   const ultimoTurnoNotificado = useRef(null);
   const generadorRetoRef = useRef(null);
@@ -440,7 +446,22 @@ export default function Karaoke() {
 
   const pendiente = turnos.find((t) => t.estado === "Pendiente");
   const cola = turnos.filter((t) => t.estado === "En cola");
-  const resueltos = turnos.filter((t) => t.estado !== "En cola");
+  // "Espera" es el lado B de un duelo que todavía no canta: no va en la playlist.
+  const resueltos = turnos.filter((t) => t.estado !== "En cola" && t.estado !== "Espera");
+  const turnoADelDuelo = pendiente?.id_duelo
+    ? turnos.find((t) => t.id_duelo === pendiente.id_duelo && t.lado === "A")
+    : null;
+  // El último duelo terminado, si es lo último que pasó en la noche: mientras
+  // no se arme otro turno, todos los celulares muestran quién ganó.
+  const ultimoResuelto = resueltos.reduce((m, t) => (!m || t.turno > m.turno ? t : m), null);
+  const resultadoDuelo =
+    !pendiente && ultimoResuelto?.id_duelo && ultimoResuelto.lado === "B" && ultimoResuelto.estado === "Cantada"
+      ? {
+          a: turnos.find((t) => t.id_duelo === ultimoResuelto.id_duelo && t.lado === "A"),
+          b: ultimoResuelto,
+        }
+      : null;
+  const mostrarResultadoDuelo = resultadoDuelo?.a?.estado === "Cantada" && dueloCerrado !== ultimoResuelto.id_duelo;
   // Quién canta el turno que viene: misma rotación que hace el backend, pero
   // contada sobre los turnos ya jugados en vez de sesion.turno_actual — ese
   // campo solo se refresca al recargar todo, y el sondeo trae los turnos.
@@ -452,7 +473,9 @@ export default function Karaoke() {
   // ya se cantó se puede volver a pedir, igual que el sorteo puede repetirla
   // cuando se acabó el repertorio (mismo criterio que agregar_a_cola).
   const idsEsperando = new Set(
-    turnos.filter((t) => t.estado === "En cola" || t.estado === "Pendiente").map((t) => t.id_cancion),
+    turnos
+      .filter((t) => t.estado === "En cola" || t.estado === "Pendiente" || t.estado === "Espera")
+      .map((t) => t.id_cancion),
   );
   const disponiblesParaCola = canciones.filter((c) => !idsEsperando.has(c.id));
   // Cuando ya no queda nada sin cantar, el sorteo empieza a repetir. Conviene
@@ -528,13 +551,36 @@ export default function Karaoke() {
     }
   }
 
+  async function crearDuelo(ladoA, ladoB, idCancion) {
+    setCreandoDuelo(true);
+    try {
+      await conAccionLocal(async () => {
+        await api.crearDuelo(sesion.id_sesion, usuario.id, ladoA, ladoB, idCancion);
+        setTurnos(await api.detalleSesion(sesion.id_sesion));
+        setArmandoDuelo(false);
+        push("¡Que empiece el duelo! ⚔️", "success");
+      });
+    } catch (e) {
+      push(e.message, "error");
+    } finally {
+      setCreandoDuelo(false);
+    }
+  }
+
   async function marcarCantada(puntuacion) {
     if (marcando) return;
     setMarcando(true);
+    const eraDuelo = Boolean(pendiente.id_duelo);
     try {
       await conAccionLocal(async () => {
         const actualizado = await api.marcarCantada(sesion.id_sesion, pendiente.id_cancion, puntuacion);
-        setTurnos((prev) => prev.map((t) => (t.turno === actualizado.turno ? actualizado : t)));
+        if (eraDuelo) {
+          // En un duelo, cerrar un lado arma el otro (o el resultado) del lado
+          // del servidor: se trae la noche entera para mostrarlo ya mismo.
+          setTurnos(await api.detalleSesion(sesion.id_sesion));
+        } else {
+          setTurnos((prev) => prev.map((t) => (t.turno === actualizado.turno ? actualizado : t)));
+        }
         setPuntuando(false);
         push("¡Puntuación registrada! 🌟", "success");
       });
@@ -549,9 +595,11 @@ export default function Karaoke() {
     if (marcando) return;
     setMarcando(true);
     try {
+      const eraDuelo = Boolean(pendiente.id_duelo);
       await conAccionLocal(async () => {
         const actualizado = await api.saltarCancion(sesion.id_sesion, pendiente.id_cancion);
-        setTurnos((prev) => prev.map((t) => (t.turno === actualizado.turno ? actualizado : t)));
+        if (eraDuelo) setTurnos(await api.detalleSesion(sesion.id_sesion));
+        else setTurnos((prev) => prev.map((t) => (t.turno === actualizado.turno ? actualizado : t)));
       });
     } catch (e) {
       push(e.message, "error");
@@ -588,6 +636,7 @@ export default function Karaoke() {
   return (
     <>
       {mostrarReto && <RetoModal participantes={sesion.participantes} onClose={() => setMostrarReto(false)} />}
+      {retoPara && <RetoModal participantes={retoPara} onClose={() => setRetoPara(null)} />}
       <div className="flex flex-col gap-4 max-w-xl mx-auto">
       {/* flex-wrap en las dos filas: son cuatro botones que en un celular no
           entran en la misma línea que el título, y sin wrap empujaban la
@@ -631,6 +680,7 @@ export default function Karaoke() {
       {pendiente ? (
         <>
           <div className="card p-6 text-center">
+            {pendiente.id_duelo && <DueloEnCurso turno={pendiente} turnoA={turnoADelDuelo} />}
             <p className="text-xs uppercase tracking-widest text-neon-pinklight font-semibold mb-2">
               Turno de {formatCantantes(pendiente.cantada_por)}
             </p>
@@ -658,8 +708,27 @@ export default function Karaoke() {
               <Puntuador onElegir={marcarCantada} onCancelar={() => setPuntuando(false)} />
             )}
           </div>
-          <VotacionEnVivo sesion={sesion} pendiente={pendiente} usuario={usuario} onListoParaMarcar={setHayVotos} />
+          {/* key por fila: los dos lados de un duelo son la misma canción, y sin
+              esto la votación del lado B arrancaba mostrando los votos del A. */}
+          <VotacionEnVivo key={pendiente.id} sesion={sesion} pendiente={pendiente} usuario={usuario} onListoParaMarcar={setHayVotos} />
         </>
+      ) : armandoDuelo && esAdmin ? (
+        <DueloSetup
+          participantes={sesion.participantes}
+          canciones={canciones}
+          creando={creandoDuelo}
+          onCrear={crearDuelo}
+          onCancelar={() => setArmandoDuelo(false)}
+        />
+      ) : mostrarResultadoDuelo ? (
+        <DueloResultado
+          key={resultadoDuelo.b.id_duelo}
+          turnoA={resultadoDuelo.a}
+          turnoB={resultadoDuelo.b}
+          puedeDarReto
+          onReto={(perdedores) => setRetoPara(perdedores)}
+          onCerrar={() => setDueloCerrado(resultadoDuelo.b.id_duelo)}
+        />
       ) : (
         <div className="card p-8 text-center">
           <p className="text-white/50 mb-4">
@@ -674,13 +743,20 @@ export default function Karaoke() {
               : `Ya se cantaron todas: le toca a ${proximoCantante} y se repite alguna de las suyas`}
           </p>
           {esAdmin ? (
-            <button
-              onClick={siguiente}
-              className="btn-primary text-lg !px-8 !py-3"
-              disabled={pidiendo || (modo === "cola" && cola.length === 0)}
-            >
-              {pidiendo ? "Eligiendo…" : modo === "cola" ? "▶ Siguiente de la cola" : "🎲 Siguiente canción"}
-            </button>
+            <div className="flex flex-wrap gap-2 justify-center">
+              <button
+                onClick={siguiente}
+                className="btn-primary text-lg !px-8 !py-3"
+                disabled={pidiendo || (modo === "cola" && cola.length === 0)}
+              >
+                {pidiendo ? "Eligiendo…" : modo === "cola" ? "▶ Siguiente de la cola" : "🎲 Siguiente canción"}
+              </button>
+              {sesion.participantes.length >= 2 && (
+                <button onClick={() => setArmandoDuelo(true)} className="btn-ghost text-lg !px-6 !py-3">
+                  ⚔️ Duelo
+                </button>
+              )}
+            </div>
           ) : (
             <p className="text-white/30 text-sm">Esperando a que el admin elija la siguiente canción…</p>
           )}
@@ -812,7 +888,8 @@ export default function Karaoke() {
               <div key={t.id} className="card p-3 flex items-center justify-between gap-3 text-sm">
                 <div className="min-w-0">
                   <p className="font-medium truncate">
-                    #{t.turno} {t.cancion?.titulo} <span className="text-white/40">— {formatCantantes(t.cantada_por)}</span>
+                    #{t.turno} {t.id_duelo ? "⚔️ " : ""}
+                    {t.cancion?.titulo} <span className="text-white/40">— {formatCantantes(t.cantada_por)}</span>
                   </p>
                 </div>
                 <span
