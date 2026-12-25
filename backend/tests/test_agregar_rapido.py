@@ -45,6 +45,8 @@ class TraducirGeneroTest(unittest.TestCase):
             "R&B/Soul": "R&B",
             "Cumbia": "Cumbia",
             "Música Andina": "Música Andina",
+            "Músicas del mundo": "",
+            "Latina": "",
         }
         for itunes, esperado in casos.items():
             with self.subTest(itunes=itunes):

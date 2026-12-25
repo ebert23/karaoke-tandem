@@ -40,9 +40,14 @@ def _norm(s: str) -> str:
     return " ".join("".join(c for c in s if not unicodedata.combining(c)).split())
 
 
+# Géneros de iTunes que no dicen nada de la canción ("Músicas del mundo",
+# "Latina"): mejor "Otros" para que la persona lo cambie si quiere.
+_GENERICOS = {"musicas del mundo", "musica del mundo", "world", "worldwide", "latina", "latin", "latino", "musica", "music", "vocal"}
+
+
 def traducir_genero_itunes(nombre: str) -> str:
     n = _norm(nombre)
-    if not n:
+    if not n or n in _GENERICOS:
         return ""
     for claves, genero in _REGLAS:
         if any(k in n for k in claves):
