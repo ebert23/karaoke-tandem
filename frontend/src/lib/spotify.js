@@ -8,7 +8,10 @@
 // las cuentas que el dueño agregó en el panel de Spotify (User Management).
 // Al resto Spotify le responde 403, y acá se muestra un aviso claro.
 
-const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID || "";
+// El Client ID es público (con PKCE no hay secreto en el navegador), así que
+// va escrito acá. VITE_SPOTIFY_CLIENT_ID lo reemplaza si algún día se usa otra
+// app de Spotify, por ejemplo una del plan Business.
+const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID || "2496d31be4c846fc8953065407eadfbb";
 const SCOPES = "user-top-read user-library-read";
 const TOKEN_KEY = "kt_spotify";
 const CACHE_KEY = "kt_spotify_canciones";
