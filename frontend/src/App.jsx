@@ -17,6 +17,7 @@ import Mesa from "./pages/Mesa.jsx";
 import Ranking from "./pages/Ranking.jsx";
 import Retos from "./pages/Retos.jsx";
 import Semana from "./pages/Semana.jsx";
+import SpotifyCallback from "./pages/SpotifyCallback.jsx";
 import TV from "./pages/TV.jsx";
 
 export default function App() {
@@ -42,6 +43,7 @@ export default function App() {
                   <IdentityGate>
                     <Routes>
                       <Route path="tv" element={<TV />} />
+                      <Route path="spotify" element={<SpotifyCallback />} />
                       <Route element={<Shell />}>
                         <Route index element={<Semana />} />
                         <Route path="karaoke" element={<Karaoke />} />

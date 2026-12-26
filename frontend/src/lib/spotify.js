@@ -1,0 +1,183 @@
+// Conexión con Spotify desde el navegador (Authorization Code + PKCE).
+//
+// Todo queda en este celular: el token vive en localStorage y las canciones
+// que escucha la persona nunca se mandan al servidor de la app. Por eso no
+// hace falta client secret: con PKCE alcanza el Client ID, que es público.
+//
+// Mientras la app de Spotify esté en el plan Personal, solo pueden conectarse
+// las cuentas que el dueño agregó en el panel de Spotify (User Management).
+// Al resto Spotify le responde 403, y acá se muestra un aviso claro.
+
+const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID || "";
+const SCOPES = "user-top-read user-library-read";
+const TOKEN_KEY = "kt_spotify";
+const CACHE_KEY = "kt_spotify_canciones";
+const PKCE_KEY = "kt_spotify_pkce";
+const CACHE_MS = 6 * 60 * 60 * 1000; // lo que escucha alguien no cambia por hora
+
+export class SinAccesoSpotify extends Error {}
+
+export function spotifyDisponible() {
+  return Boolean(CLIENT_ID);
+}
+
+export function redirectUri() {
+  return `${window.location.origin}/spotify`;
+}
+
+export function conectado() {
+  return Boolean(leerToken());
+}
+
+function leerToken() {
+  try {
+    return JSON.parse(localStorage.getItem(TOKEN_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+export function desconectar() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(CACHE_KEY);
+}
+
+function base64url(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function aleatorio(n) {
+  const bytes = new Uint8Array(n);
+  crypto.getRandomValues(bytes);
+  return base64url(bytes);
+}
+
+export async function iniciarConexion(volverA = "/") {
+  const verifier = aleatorio(48);
+  const state = aleatorio(16);
+  const challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  sessionStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, state, volverA }));
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    response_type: "code",
+    redirect_uri: redirectUri(),
+    code_challenge_method: "S256",
+    code_challenge: challenge,
+    scope: SCOPES,
+    state,
+  });
+  window.location.assign(`https://accounts.spotify.com/authorize?${params}`);
+}
+
+async function pedirToken(cuerpo) {
+  const res = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: CLIENT_ID, ...cuerpo }),
+  });
+  if (!res.ok) throw new Error("Spotify no aceptó la conexión. Prueba conectarte de nuevo.");
+  const t = await res.json();
+  const previo = leerToken();
+  const token = {
+    access_token: t.access_token,
+    // Spotify a veces no manda uno nuevo al refrescar: se conserva el anterior.
+    refresh_token: t.refresh_token || previo?.refresh_token,
+    expira: Date.now() + (t.expires_in - 60) * 1000,
+  };
+  localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+  return token;
+}
+
+// Lo llama la página /spotify cuando Spotify devuelve a la persona.
+// Devuelve la ruta a la que hay que volver.
+export async function completarConexion(searchParams) {
+  const guardado = JSON.parse(sessionStorage.getItem(PKCE_KEY) || "null");
+  sessionStorage.removeItem(PKCE_KEY);
+  if (searchParams.get("error")) throw new Error("Cancelaste la conexión con Spotify.");
+  if (!guardado || searchParams.get("state") !== guardado.state) {
+    throw new Error("La conexión con Spotify venció. Prueba de nuevo.");
+  }
+  await pedirToken({
+    grant_type: "authorization_code",
+    code: searchParams.get("code") || "",
+    redirect_uri: redirectUri(),
+    code_verifier: guardado.verifier,
+  });
+  localStorage.removeItem(CACHE_KEY);
+  return guardado.volverA || "/";
+}
+
+async function tokenVigente() {
+  let t = leerToken();
+  if (!t) return null;
+  if (Date.now() > t.expira) {
+    if (!t.refresh_token) {
+      desconectar();
+      return null;
+    }
+    try {
+      t = await pedirToken({ grant_type: "refresh_token", refresh_token: t.refresh_token });
+    } catch {
+      desconectar();
+      return null;
+    }
+  }
+  return t.access_token;
+}
+
+async function api(path) {
+  const token = await tokenVigente();
+  if (!token) throw new SinAccesoSpotify("Conéctate a Spotify de nuevo.");
+  const res = await fetch(`https://api.spotify.com/v1${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 401) {
+    desconectar();
+    throw new SinAccesoSpotify("Conéctate a Spotify de nuevo.");
+  }
+  if (res.status === 403) {
+    // Plan Personal de Spotify: la cuenta no está en la lista de usuarios.
+    desconectar();
+    throw new SinAccesoSpotify(
+      "Tu cuenta de Spotify todavía no tiene acceso. Pídele al admin del grupo que te agregue."
+    );
+  }
+  if (!res.ok) throw new Error("Spotify no respondió. Prueba en un rato.");
+  return res.json();
+}
+
+function pista(t) {
+  return {
+    titulo: t.name,
+    artistas: (t.artists || []).map((a) => a.name),
+    imagen: t.album?.images?.at(-1)?.url || "",
+  };
+}
+
+// {canciones: [{titulo, artistas, imagen}], artistas: [nombre]}, de lo que más
+// escuchó en los últimos meses y sus canciones guardadas.
+export async function misCanciones({ refrescar = false } = {}) {
+  if (!refrescar) {
+    try {
+      const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      if (c && Date.now() - c.guardado < CACHE_MS) return c.datos;
+    } catch {
+      /* cache dañado: se vuelve a pedir */
+    }
+  }
+  const [corto, medio, guardadas, artistas] = await Promise.all([
+    api("/me/top/tracks?limit=50&time_range=short_term"),
+    api("/me/top/tracks?limit=50&time_range=medium_term"),
+    api("/me/tracks?limit=50"),
+    api("/me/top/artists?limit=30&time_range=medium_term"),
+  ]);
+  const canciones = [
+    ...(corto.items || []).map(pista),
+    ...(medio.items || []).map(pista),
+    ...(guardadas.items || []).map((i) => pista(i.track || {})),
+  ].filter((t) => t.titulo);
+  const datos = { canciones, artistas: (artistas.items || []).map((a) => a.name) };
+  localStorage.setItem(CACHE_KEY, JSON.stringify({ guardado: Date.now(), datos }));
+  return datos;
+}

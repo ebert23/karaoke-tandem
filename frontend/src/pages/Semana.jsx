@@ -4,6 +4,7 @@ import { useGroup } from "../lib/GroupContext.jsx";
 import { useIdentity } from "../lib/IdentityContext.jsx";
 import { useToast } from "../lib/ToastContext.jsx";
 import { api } from "../lib/api.js";
+import ParaTiSpotify from "../components/ParaTiSpotify.jsx";
 
 const GENEROS_SUGERIDOS = ["Pop", "Rock", "Reggaetón", "Balada", "Cumbia", "Banda", "R&B", "Rap"];
 
@@ -185,7 +186,7 @@ function SongCard({ cancion, puedeEditar, onVotar, onFavorito, onEditar, onElimi
   );
 }
 
-function BuscadorYoutube({ onElegir }) {
+function BuscadorYoutube({ onElegir, consulta }) {
   const [q, setQ] = useState("");
   const [resultados, setResultados] = useState([]);
   const [buscando, setBuscando] = useState(false);
@@ -193,15 +194,23 @@ function BuscadorYoutube({ onElegir }) {
   const [buscado, setBuscado] = useState(""); // última búsqueda hecha, para avisar si no hubo karaoke
   const { push } = useToast();
 
-  async function buscar(e) {
+  // Desde "Para ti, según tu Spotify": llega título + artista y se busca solo.
+  useEffect(() => {
+    if (!consulta?.q) return;
+    setQ(consulta.q);
+    buscar(null, consulta.q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [consulta?.n]);
+
+  async function buscar(e, texto = q) {
     e?.preventDefault();
     e?.stopPropagation();
-    if (!q.trim()) return;
+    if (!texto.trim()) return;
     setBuscando(true);
     try {
-      const r = await api.buscarYoutube(q.trim());
+      const r = await api.buscarYoutube(texto.trim());
       setResultados(r);
-      setBuscado(q.trim());
+      setBuscado(texto.trim());
     } catch (err) {
       if (/no configurada/i.test(err.message)) {
         setDisponible(false);
@@ -556,6 +565,12 @@ export default function Semana() {
   // true cuando la persona eligió el género a mano: desde ahí no se pisa.
   const [generoManual, setGeneroManual] = useState(false);
   const [buscandoGenero, setBuscandoGenero] = useState(false);
+  // Canción elegida en "Para ti, según tu Spotify": dispara la búsqueda de su
+  // karaoke y conserva el título y artista limpios que da Spotify.
+  const [consultaYoutube, setConsultaYoutube] = useState(null);
+  const desdeSpotify = useRef(false);
+  const formRef = useRef(null);
+  const [versionRecs, setVersionRecs] = useState(0);
 
   // Género automático: con título y artista se le pregunta al servidor (que
   // mira la lista del grupo, el catálogo de la app y, si hace falta, iTunes).
@@ -697,6 +712,8 @@ export default function Semana() {
       setForm({ titulo: "", artista: "", genero: "", link_youtube: "" });
       setGeneroManual(false);
       setShowForm(false);
+      desdeSpotify.current = false;
+      setVersionRecs((v) => v + 1);
       // Se suma a la lista en pantalla con lo que devolvió el servidor, sin
       // volver a pedir todo el catálogo: esa recarga era la mitad de la espera.
       // Si hay un filtro que la dejaría afuera, se recarga como antes.
@@ -722,11 +739,34 @@ export default function Semana() {
           </a>
           {esAdmin && <PacksColecciones idUsuario={usuario.id} onCargado={cargar} />}
           {esAdmin && <ImportarCatalogo idUsuario={usuario.id} onImportado={cargar} />}
-          <button onClick={() => setShowForm((s) => !s)} className="btn-primary">
+          <button
+            onClick={() => {
+              desdeSpotify.current = false;
+              setShowForm((s) => !s);
+            }}
+            className="btn-primary"
+          >
             <IconPlus /> Agregar
           </button>
         </div>
       </div>
+
+      <ParaTiSpotify
+        idUsuario={usuario.id}
+        version={versionRecs}
+        onVer={(c) => {
+          setVista("todas");
+          setQ(c.titulo);
+        }}
+        onAgregar={(t) => {
+          desdeSpotify.current = true;
+          setGeneroManual(false);
+          setForm({ titulo: t.titulo, artista: t.artista, genero: "", link_youtube: "" });
+          setShowForm(true);
+          setConsultaYoutube({ q: `${t.titulo} ${t.artista}`, n: Date.now() });
+          requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        }}
+      />
 
       {showForm && (
         // grid-cols-1 explícito, no solo "grid": sin él la única columna es
@@ -734,11 +774,15 @@ export default function Semana() {
         // largo de YouTube estiraba el formulario más allá de la pantalla y
         // dejaba Guardar fuera de vista. grid-cols-1 usa minmax(0,1fr), que
         // no permite que un hijo empuje la columna.
-        <form onSubmit={agregar} className="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <form ref={formRef} onSubmit={agregar} className="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 scroll-mt-4">
           <BuscadorYoutube
+            consulta={consultaYoutube}
             onElegir={(r) => {
               const { titulo, artista, link_youtube } = parseResultadoYoutube(r);
-              setForm((f) => ({ ...f, titulo, artista: artista || f.artista, link_youtube }));
+              // Si vino de Spotify, el título y el artista de Spotify son más
+              // limpios que los del video: del video solo se toma el link.
+              if (desdeSpotify.current) setForm((f) => ({ ...f, link_youtube }));
+              else setForm((f) => ({ ...f, titulo, artista: artista || f.artista, link_youtube }));
             }}
           />
           <div>
@@ -801,7 +845,14 @@ export default function Semana() {
             </div>
           )}
           <div className="sm:col-span-2 flex justify-end gap-2 mt-1">
-            <button type="button" className="btn-ghost" onClick={() => setShowForm(false)}>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                desdeSpotify.current = false;
+                setShowForm(false);
+              }}
+            >
               Cancelar
             </button>
             <button className="btn-primary" disabled={enviando || !!duplicada}>
