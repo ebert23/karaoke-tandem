@@ -4,6 +4,7 @@ import {
   cuentasDisponibles,
   entrarConCorreo,
   entrarConGoogle,
+  entrarConSpotify,
   ultimoErrorCuenta,
 } from "../lib/cuenta.js";
 
@@ -18,7 +19,7 @@ function LogoGoogle() {
   );
 }
 
-// Ingreso con cuenta: Google o correo y contraseña (Supabase Auth). La
+// Ingreso con cuenta: Google, Spotify o correo y contraseña (Supabase Auth). La
 // persona vuelve a la misma pantalla; IdentityContext la liga al grupo.
 export default function OpcionesCuenta({ volverA = "/" }) {
   const [modo, setModo] = useState(""); // "" | "entrar" | "crear"
@@ -61,6 +62,14 @@ export default function OpcionesCuenta({ volverA = "/" }) {
       >
         <LogoGoogle />
         Continuar con Google
+      </button>
+
+      <button
+        type="button"
+        onClick={() => entrarConSpotify(volverA)}
+        className="cuenta-boton w-full flex items-center justify-center gap-3 rounded-xl bg-[#1ED760] text-black font-semibold py-3"
+      >
+        Continuar con Spotify
       </button>
 
       {modo === "" ? (

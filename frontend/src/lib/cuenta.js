@@ -1,4 +1,4 @@
-// Cuentas con Supabase Auth (Google o correo), sin librerías: se usa la API
+// Cuentas con Supabase Auth (Google, Spotify o correo), sin librerías: se usa la API
 // REST de Supabase Auth directamente.
 //
 // La sesión (token de acceso y de refresco) vive en localStorage. api.js la
@@ -102,21 +102,28 @@ function base64url(bytes) {
     .replace(/=+$/, "");
 }
 
-export async function entrarConGoogle(volverA = "/") {
+const NOMBRES = { google: "Google", spotify: "Spotify" };
+
+// Ingreso con un proveedor externo (Google o Spotify) por PKCE: Supabase
+// manda a la persona al proveedor y la devuelve a /auth?code=…
+export async function entrarCon(proveedor, volverA = "/") {
   const bytes = new Uint8Array(48);
   crypto.getRandomValues(bytes);
   const verifier = base64url(bytes);
   const challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  localStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, volverA, creado: Date.now() }));
+  localStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, volverA, proveedor, creado: Date.now() }));
   localStorage.removeItem(ERROR_KEY);
   const params = new URLSearchParams({
-    provider: "google",
+    provider: proveedor,
     redirect_to: `${window.location.origin}/auth`,
     code_challenge: challenge,
     code_challenge_method: "s256",
   });
   window.location.assign(`${URL_SUPABASE}/auth/v1/authorize?${params}`);
 }
+
+export const entrarConGoogle = (volverA = "/") => entrarCon("google", volverA);
+export const entrarConSpotify = (volverA = "/") => entrarCon("spotify", volverA);
 
 // main.jsx lo llama cuando Supabase devuelve a /auth?code=…
 export async function completarGoogle(searchParams) {
@@ -129,9 +136,19 @@ export async function completarGoogle(searchParams) {
   localStorage.removeItem(PKCE_KEY);
   try {
     const error = searchParams.get("error_description") || searchParams.get("error");
-    if (error) throw new Error(`No se pudo entrar con Google (${error}).`);
+    const nombre = NOMBRES[guardado?.proveedor] || "Google";
+    if (error) {
+      // Spotify en plan Personal solo deja entrar a las cuentas autorizadas
+      // en el panel de la app (User Management): el resto vuelve con error.
+      if (guardado?.proveedor === "spotify") {
+        throw new Error(
+          "Spotify no dejó entrar con esa cuenta. Por ahora solo pueden entrar con Spotify las cuentas que autorizó el admin; entra con Google o con correo."
+        );
+      }
+      throw new Error(`No se pudo entrar con ${nombre} (${error}).`);
+    }
     if (!guardado || Date.now() - (guardado.creado || 0) > 15 * 60 * 1000) {
-      throw new Error("El ingreso con Google venció. Prueba de nuevo.");
+      throw new Error(`El ingreso con ${nombre} venció. Prueba de nuevo.`);
     }
     const t = await auth("/token?grant_type=pkce", {
       auth_code: searchParams.get("code") || "",
