@@ -41,6 +41,15 @@ def soltar_token(marca) -> None:
     _token_actual.reset(marca)
 
 
+def nombre_de(meta: dict) -> str:
+    """El nombre visible que manda el proveedor (Google, Spotify...)."""
+    for clave in ("full_name", "name", "preferred_username", "user_name", "nickname"):
+        valor = meta.get(clave)
+        if isinstance(valor, str) and valor.strip():
+            return " ".join(valor.split())[:40]
+    return ""
+
+
 def _validar(token: str) -> dict | None:
     clave = hashlib.sha256(token.encode()).hexdigest()
     ahora = time.time()
@@ -59,10 +68,12 @@ def _validar(token: str) -> dict | None:
     if r.status_code == 200:
         d = r.json()
         meta = d.get("user_metadata") or {}
+        # Spotify (y otros) pueden no traer email: todo funciona con "" y
+        # el nombre sale de lo que el proveedor sí manda.
         usuario = {
             "uid": d.get("id", ""),
-            "email": d.get("email", "") or "",
-            "nombre": meta.get("full_name") or meta.get("name") or "",
+            "email": d.get("email") or "",
+            "nombre": nombre_de(meta),
         }
         if not usuario["uid"]:
             usuario = None

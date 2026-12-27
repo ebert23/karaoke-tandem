@@ -315,7 +315,12 @@ export default function Grupo() {
                 <p className="label !mb-1">Tu cuenta</p>
                 <p className="text-sm text-white/70">
                   Entraste como <span className="text-white">{usuario.nombre}</span>
-                  {cuenta?.email ? ` con ${cuenta.email}` : ""}. Nadie más puede usar tu nombre en este grupo.
+                  {cuenta?.email
+                    ? ` con ${cuenta.email}`
+                    : cuenta?.proveedor
+                      ? ` con tu cuenta de ${{ spotify: "Spotify", google: "Google" }[cuenta.proveedor] || cuenta.proveedor}`
+                      : ""}
+                  . Nadie más puede usar tu nombre en este grupo.
                 </p>
               </div>
               <button

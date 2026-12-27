@@ -95,3 +95,28 @@ class AdminTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SinEmailTest(unittest.TestCase):
+    """Cuentas de Spotify que llegan sin email."""
+
+    def test_nombre_del_proveedor(self):
+        self.assertEqual(auth.nombre_de({"name": "  Juan   Carlos "}), "Juan Carlos")
+        self.assertEqual(auth.nombre_de({"full_name": "", "preferred_username": "jc23"}), "jc23")
+        self.assertEqual(auth.nombre_de({}), "")
+
+    def test_crea_usuario_con_el_nombre_de_spotify(self):
+        cuenta = {"uid": "sp-1", "email": "", "nombre": "Juan Carlos"}
+        with patch.object(auth, "cuenta_actual", return_value=cuenta), patch.object(
+            usuarios.db, "fetch_one", return_value=None
+        ), patch.object(usuarios.db, "fetch_all", return_value=[]), patch.object(usuarios.db, "execute"):
+            u = usuarios.entrar_con_cuenta("G")
+        self.assertEqual(u["nombre"], "Juan Carlos")
+
+    def test_sin_email_ni_nombre_queda_cantante(self):
+        cuenta = {"uid": "sp-2", "email": "", "nombre": ""}
+        with patch.object(auth, "cuenta_actual", return_value=cuenta), patch.object(
+            usuarios.db, "fetch_one", return_value=None
+        ), patch.object(usuarios.db, "fetch_all", return_value=[]), patch.object(usuarios.db, "execute"):
+            u = usuarios.entrar_con_cuenta("G")
+        self.assertEqual(u["nombre"], "Cantante")

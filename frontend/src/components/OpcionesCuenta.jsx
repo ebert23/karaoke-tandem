@@ -19,6 +19,12 @@ function LogoGoogle() {
   );
 }
 
+// "Continuar con Spotify" queda apagado salvo VITE_LOGIN_SPOTIFY=1 en Vercel:
+// con el plan Personal de Spotify solo entran 5 cuentas autorizadas. Se
+// prende cuando haya un plan de Spotify abierto a cualquiera (hay que volver
+// a publicar para que tome el cambio, porque Vite la lee al armar la app).
+const SPOTIFY_ACTIVO = import.meta.env.VITE_LOGIN_SPOTIFY === "1";
+
 // Ingreso con cuenta: Google, Spotify o correo y contraseña (Supabase Auth). La
 // persona vuelve a la misma pantalla; IdentityContext la liga al grupo.
 export default function OpcionesCuenta({ volverA = "/" }) {
@@ -64,6 +70,7 @@ export default function OpcionesCuenta({ volverA = "/" }) {
         Continuar con Google
       </button>
 
+      {SPOTIFY_ACTIVO && (
       <button
         type="button"
         onClick={() => entrarConSpotify(volverA)}
@@ -71,6 +78,7 @@ export default function OpcionesCuenta({ volverA = "/" }) {
       >
         Continuar con Spotify
       </button>
+      )}
 
       {modo === "" ? (
         <button

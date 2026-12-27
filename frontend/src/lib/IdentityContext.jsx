@@ -34,7 +34,8 @@ export function IdentityProvider({ children }) {
   // celular venía usando un usuario sin cuenta, se le liga (conserva sus
   // puntos y su rol de admin). Corre al volver de Google o al entrar con
   // correo, y al abrir la app en otro grupo con la misma cuenta.
-  const email = cuenta?.email;
+  // Por uid y no por email: con Spotify el email puede venir vacío.
+  const idCuenta = cuenta?.uid || cuenta?.email || "";
   const tieneSesion = Boolean(cuenta);
   useEffect(() => {
     if (!cuentasDisponibles() || !tieneSesion || usuario?.con_cuenta) return;
@@ -50,7 +51,7 @@ export function IdentityProvider({ children }) {
       vivo = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tieneSesion, email, grupo.id, usuario?.con_cuenta]);
+  }, [tieneSesion, idCuenta, grupo.id, usuario?.con_cuenta]);
 
   async function ingresar(nombre) {
     setLoading(true);

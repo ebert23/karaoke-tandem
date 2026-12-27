@@ -31,14 +31,30 @@ export function ultimoErrorCuenta() {
   return e;
 }
 
+function nombreDe(meta) {
+  for (const clave of ["full_name", "name", "preferred_username", "user_name", "nickname"]) {
+    const v = meta?.[clave];
+    if (typeof v === "string" && v.trim()) return v.trim().replace(/\s+/g, " ").slice(0, 40);
+  }
+  return "";
+}
+
 function guardar(t) {
-  const meta = t.user?.user_metadata || {};
+  const u = t.user;
+  const meta = u?.user_metadata || {};
+  // Solo se reusan los datos guardados cuando la respuesta no trae al
+  // usuario (enlace de confirmación de correo). Con un ingreso nuevo nunca:
+  // podría ser otra persona en el mismo celular.
+  const previo = u ? null : sesion();
   const s = {
     access_token: t.access_token,
     refresh_token: t.refresh_token,
     expira: Date.now() + ((t.expires_in || 3600) - 60) * 1000,
-    email: t.user?.email || sesion()?.email || "",
-    nombre: meta.full_name || meta.name || sesion()?.nombre || "",
+    uid: u?.id || previo?.uid || "",
+    // Spotify puede no mandar email: queda vacío y se muestra el nombre.
+    email: u?.email || previo?.email || "",
+    nombre: nombreDe(meta) || previo?.nombre || "",
+    proveedor: u?.app_metadata?.provider || previo?.proveedor || "",
   };
   localStorage.setItem(SESION_KEY, JSON.stringify(s));
   // Avisa a la app (IdentityContext) que cambió la sesión.

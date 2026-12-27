@@ -117,7 +117,10 @@ def entrar_con_cuenta(id_grupo: str, nombre: str = "", id_usuario_actual: str = 
             actual["auth_uid"] = uid
             return _row_to_out(actual)
 
-    base = " ".join((nombre or cuenta["nombre"] or cuenta["email"].split("@")[0] or "Cantante").split())[:40]
+    # El email puede venir vacío (Spotify): entonces vale el nombre del
+    # proveedor, y si tampoco hay, "Cantante".
+    del_email = (cuenta.get("email") or "").split("@")[0]
+    base = " ".join((nombre or cuenta.get("nombre") or del_email or "Cantante").split())[:40]
     nombre_final = _nombre_libre(id_grupo, base)
     id_usuario = new_id("U")
     db.execute(

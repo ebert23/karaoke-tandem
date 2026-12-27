@@ -16,7 +16,7 @@ export default function IdentityGate({ children }) {
   if (cuenta && conCuentas && !error) {
     return (
       <div className="min-h-screen flex items-center justify-center text-white/55">
-        Entrando con {cuenta.email || "tu cuenta"}…
+        Entrando como {cuenta.nombre || cuenta.email || "tu cuenta"}…
       </div>
     );
   }
