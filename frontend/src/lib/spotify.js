@@ -183,10 +183,19 @@ async function api(path) {
     throw new SinAccesoSpotify("Conéctate a Spotify de nuevo.");
   }
   if (res.status === 403) {
-    // Plan Personal de Spotify: la cuenta no está en la lista de usuarios.
+    // Plan Personal de Spotify: la cuenta no está en la lista de usuarios,
+    // o al dueño de la app le falta Premium. Spotify dice cuál en el cuerpo.
+    let motivo = "";
+    try {
+      motivo = (await res.json())?.error?.message || "";
+    } catch {
+      /* sin JSON */
+    }
     desconectar();
     throw new SinAccesoSpotify(
-      "Tu cuenta de Spotify todavía no tiene acceso. Pídele al admin del grupo que te agregue."
+      `Tu cuenta de Spotify todavía no tiene acceso. Pídele al admin del grupo que te agregue.${
+        motivo ? ` Spotify dice: "${motivo}"` : ""
+      }`
     );
   }
   if (!res.ok) throw new Error("Spotify no respondió. Prueba en un rato.");
