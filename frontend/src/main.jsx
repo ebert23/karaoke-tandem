@@ -5,6 +5,7 @@ import { registerSW } from "virtual:pwa-register";
 import App from "./App.jsx";
 import { completarConexion } from "./lib/spotify.js";
 import { completarDesdeHash, completarGoogle } from "./lib/cuenta.js";
+import "./lib/liviano.js";
 import "./index.css";
 
 const actualizarApp = registerSW({

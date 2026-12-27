@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
+import { modoLiviano } from "../lib/liviano.js";
 
 // Mismo orden y mismos tipos que backend/app/services/reacciones.py.
 export const REACCIONES = [
@@ -139,13 +140,22 @@ export function LluviaReacciones({ sesion, pendiente }) {
         ultimo.current = r.ultimo;
         // Se reparten en el intervalo en vez de salir todas juntas.
         const paso = Math.min(160, 2200 / Math.max(1, nuevas.length));
-        nuevas.slice(-30).forEach((n, i) => {
-          const t = setTimeout(() => lanzar(n), i * paso);
-          timers.current.push(t);
+        nuevas.slice(modoLiviano ? -6 : -30).forEach((n, i) => {
+          programar(() => lanzar(n), i * paso);
         });
       } catch {
         /* silencioso: el próximo sondeo vuelve a intentar */
       }
+    }
+
+    // Cada timer se saca de la lista al dispararse: antes la lista solo
+    // crecía durante toda la canción.
+    function programar(fn, ms) {
+      const t = setTimeout(() => {
+        timers.current = timers.current.filter((x) => x !== t);
+        fn();
+      }, ms);
+      timers.current.push(t);
     }
 
     function lanzar(n) {
@@ -158,13 +168,12 @@ export function LluviaReacciones({ sesion, pendiente }) {
         deriva: (Math.random() - 0.5) * 80, // px de vaivén
         dur: 2400 + Math.random() * 900,
       };
-      setFlotando((f) => [...f.slice(-39), item]);
-      const t = setTimeout(() => setFlotando((f) => f.filter((x) => x.id !== item.id)), item.dur + 50);
-      timers.current.push(t);
+      setFlotando((f) => [...f.slice(modoLiviano ? -7 : -39), item]);
+      programar(() => setFlotando((f) => f.filter((x) => x.id !== item.id)), item.dur + 50);
     }
 
     cargar();
-    const id = setInterval(cargar, 2500);
+    const id = setInterval(cargar, modoLiviano ? 5000 : 2500);
     return () => {
       vivo = false;
       clearInterval(id);

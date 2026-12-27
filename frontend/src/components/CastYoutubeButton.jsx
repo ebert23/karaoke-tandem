@@ -1,5 +1,6 @@
 import React from "react";
 import { youtubeWatchUrl } from "../lib/youtube.js";
+import { modoLiviano } from "../lib/liviano.js";
 
 function IconCast(props) {
   return (
@@ -14,7 +15,9 @@ function IconCast(props) {
 
 export default function CastYoutubeButton({ linkYoutube }) {
   const href = youtubeWatchUrl(linkYoutube);
-  if (!href) return null;
+  // En el navegador de una tele no sirve: abre youtube.com en otra pestaña,
+  // que ese navegador no soporta bien y además le quita memoria al modo TV.
+  if (!href || modoLiviano) return null;
 
   return (
     <div className="mt-3">

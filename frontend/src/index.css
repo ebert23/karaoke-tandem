@@ -226,3 +226,29 @@ body::before {
     background-color: rgba(255, 255, 255, 0.07);
   }
 }
+
+
+/* Modo liviano (navegadores de televisores, ver lib/liviano.js): sin
+   desenfoques, sombras, fondos fijos ni animaciones decorativas, que son lo
+   que agota la memoria del navegador de la tele con el video encima. */
+.liviano body {
+  background-image: none;
+  background-attachment: scroll;
+}
+.liviano body::before {
+  display: none;
+}
+.liviano *,
+.liviano *::before,
+.liviano *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.liviano .reaccion-flota {
+  filter: none !important;
+}
+.liviano .equalizer > i {
+  animation: none !important;
+}
