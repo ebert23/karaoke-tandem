@@ -32,8 +32,9 @@ class Settings(BaseSettings):
     # Cuentas (Supabase Auth). La URL del proyecto y la clave anon/publishable
     # son públicas: el servidor las usa solo para validar el token de sesión
     # que manda el navegador. Sin ellas, la app sigue con el ingreso por nombre.
-    supabase_url: str = ""
-    supabase_anon_key: str = ""
+    # Públicos por diseño (los usa también la app web).
+    supabase_url: str = "https://fgryxtlphaucjqxyzjou.supabase.co"
+    supabase_anon_key: str = "sb_publishable_KufsJUTRKkm-pAlsQ7NVTQ_avzsY9Z7"
 
     @property
     def cors_origins_list(self) -> list[str]:

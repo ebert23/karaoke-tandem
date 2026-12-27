@@ -7,8 +7,8 @@
 // La URL del proyecto y la clave anon/publishable son públicas por diseño
 // (van en cualquier app web que use Supabase).
 
-const URL_SUPABASE = (import.meta.env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
-const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+const URL_SUPABASE = (import.meta.env.VITE_SUPABASE_URL || "https://fgryxtlphaucjqxyzjou.supabase.co").replace(/\/$/, "");
+const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY || "sb_publishable_KufsJUTRKkm-pAlsQ7NVTQ_avzsY9Z7";
 const SESION_KEY = "kt_cuenta";
 const PKCE_KEY = "kt_cuenta_pkce";
 const ERROR_KEY = "kt_cuenta_error";
