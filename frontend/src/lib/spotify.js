@@ -117,8 +117,8 @@ async function pedirToken(cuerpo) {
   return token;
 }
 
-// Lo llama la página /spotify cuando Spotify devuelve a la persona.
-// Devuelve la ruta a la que hay que volver.
+// Lo llama main.jsx cuando Spotify devuelve a la persona a /spotify.
+// Devuelve la ruta de la app (sin #) a la que hay que volver.
 export async function completarConexion(searchParams) {
   let guardado = null;
   try {

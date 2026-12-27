@@ -50,7 +50,8 @@ export default function ParaTiSpotify({ idUsuario, version, onAgregar, onVer }) 
         </div>
         <button
           type="button"
-          onClick={() => iniciarConexion(window.location.pathname)}
+          // La app usa HashRouter: la pantalla actual está en el hash (#/…).
+          onClick={() => iniciarConexion(window.location.hash.replace(/^#/, "") || "/")}
           className="spotify-boton rounded-full bg-[#1ed760] text-black font-semibold px-5 py-2.5 text-sm"
         >
           Conectar Spotify
