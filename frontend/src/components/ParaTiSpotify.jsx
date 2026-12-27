@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../lib/api.js";
-import { conectado, desconectar, iniciarConexion, misCanciones, spotifyDisponible } from "../lib/spotify.js";
+import { conectado, desconectar, iniciarConexion, misCanciones, spotifyDisponible, ultimoError } from "../lib/spotify.js";
 import { recomendar } from "../lib/spotifyMatch.js";
 
 // Recomendaciones a partir de lo que la persona escucha en Spotify: qué
@@ -10,7 +10,8 @@ import { recomendar } from "../lib/spotifyMatch.js";
 export default function ParaTiSpotify({ idUsuario, version, onAgregar, onVer }) {
   const [estaConectado, setEstaConectado] = useState(conectado);
   const [estado, setEstado] = useState("listo"); // listo | cargando | error
-  const [error, setError] = useState("");
+  // Si la vuelta desde Spotify falló, el motivo se muestra acá.
+  const [error, setError] = useState(ultimoError);
   const [recs, setRecs] = useState(null);
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export default function ParaTiSpotify({ idUsuario, version, onAgregar, onVer }) 
       <div className="card p-4 flex items-center gap-3 flex-wrap">
         <div className="flex-1 min-w-[200px]">
           <p className="font-semibold">¿Qué canciones ya te sabes?</p>
-          <p className="text-sm text-white/50">
+          <p className={`text-sm ${error ? "text-neon-pinklight" : "text-white/50"}`} role={error ? "alert" : undefined}>
             {error || "Conecta tu Spotify y te mostramos las que escuchas, para cantarlas o agregarlas."}
           </p>
         </div>

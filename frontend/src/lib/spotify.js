@@ -16,6 +16,8 @@ const SCOPES = "user-top-read user-library-read";
 const TOKEN_KEY = "kt_spotify";
 const CACHE_KEY = "kt_spotify_canciones";
 const PKCE_KEY = "kt_spotify_pkce";
+const ERROR_KEY = "kt_spotify_error";
+const PKCE_VIGENCIA_MS = 15 * 60 * 1000;
 const CACHE_MS = 6 * 60 * 60 * 1000; // lo que escucha alguien no cambia por hora
 
 export class SinAccesoSpotify extends Error {}
@@ -45,6 +47,14 @@ export function desconectar() {
   localStorage.removeItem(CACHE_KEY);
 }
 
+// El último problema al conectar, para mostrarlo en el recuadro de Spotify
+// aunque la persona no haya visto la página de vuelta. Se lee una sola vez.
+export function ultimoError() {
+  const e = localStorage.getItem(ERROR_KEY) || "";
+  localStorage.removeItem(ERROR_KEY);
+  return e;
+}
+
 function base64url(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)))
     .replace(/\+/g, "-")
@@ -62,7 +72,11 @@ export async function iniciarConexion(volverA = "/") {
   const verifier = aleatorio(48);
   const state = aleatorio(16);
   const challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  sessionStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, state, volverA }));
+  // localStorage y no sessionStorage: en el iPhone, Spotify puede devolver a
+  // la persona en otra pestaña (o desde su app), y sessionStorage es por
+  // pestaña. Con eso el código llegaba sin su verificador y no se conectaba.
+  localStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, state, volverA, creado: Date.now() }));
+  localStorage.removeItem(ERROR_KEY);
   const params = new URLSearchParams({
     client_id: CLIENT_ID,
     response_type: "code",
@@ -81,7 +95,16 @@ async function pedirToken(cuerpo) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: CLIENT_ID, ...cuerpo }),
   });
-  if (!res.ok) throw new Error("Spotify no aceptó la conexión. Prueba conectarte de nuevo.");
+  if (!res.ok) {
+    let detalle = "";
+    try {
+      const b = await res.json();
+      detalle = b.error_description || b.error || "";
+    } catch {
+      /* sin JSON */
+    }
+    throw new Error(`Spotify no aceptó la conexión${detalle ? ` (${detalle})` : ""}. Prueba conectarte de nuevo.`);
+  }
   const t = await res.json();
   const previo = leerToken();
   const token = {
@@ -97,18 +120,38 @@ async function pedirToken(cuerpo) {
 // Lo llama la página /spotify cuando Spotify devuelve a la persona.
 // Devuelve la ruta a la que hay que volver.
 export async function completarConexion(searchParams) {
-  const guardado = JSON.parse(sessionStorage.getItem(PKCE_KEY) || "null");
-  sessionStorage.removeItem(PKCE_KEY);
-  if (searchParams.get("error")) throw new Error("Cancelaste la conexión con Spotify.");
-  if (!guardado || searchParams.get("state") !== guardado.state) {
-    throw new Error("La conexión con Spotify venció. Prueba de nuevo.");
+  let guardado = null;
+  try {
+    guardado = JSON.parse(localStorage.getItem(PKCE_KEY) || "null");
+  } catch {
+    guardado = null;
   }
-  await pedirToken({
-    grant_type: "authorization_code",
-    code: searchParams.get("code") || "",
-    redirect_uri: redirectUri(),
-    code_verifier: guardado.verifier,
-  });
+  localStorage.removeItem(PKCE_KEY);
+  try {
+    const error = searchParams.get("error");
+    if (error) {
+      throw new Error(
+        error === "access_denied"
+          ? "Cancelaste la conexión con Spotify."
+          : `Spotify no dejó conectar la cuenta (${error}).`
+      );
+    }
+    if (!guardado || Date.now() - (guardado.creado || 0) > PKCE_VIGENCIA_MS) {
+      throw new Error("La conexión con Spotify venció. Toca Conectar Spotify de nuevo.");
+    }
+    if (searchParams.get("state") !== guardado.state) {
+      throw new Error("La respuesta de Spotify no corresponde a este celular. Toca Conectar Spotify de nuevo.");
+    }
+    await pedirToken({
+      grant_type: "authorization_code",
+      code: searchParams.get("code") || "",
+      redirect_uri: redirectUri(),
+      code_verifier: guardado.verifier,
+    });
+  } catch (e) {
+    localStorage.setItem(ERROR_KEY, e.message);
+    throw e;
+  }
   localStorage.removeItem(CACHE_KEY);
   return guardado.volverA || "/";
 }
