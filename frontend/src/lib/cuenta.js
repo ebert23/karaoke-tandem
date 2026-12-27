@@ -1,0 +1,198 @@
+// Cuentas con Supabase Auth (Google o correo), sin librerías: se usa la API
+// REST de Supabase Auth directamente.
+//
+// La sesión (token de acceso y de refresco) vive en localStorage. api.js la
+// manda en Authorization a nuestro servidor, que la valida con Supabase.
+//
+// La URL del proyecto y la clave anon/publishable son públicas por diseño
+// (van en cualquier app web que use Supabase).
+
+const URL_SUPABASE = (import.meta.env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
+const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+const SESION_KEY = "kt_cuenta";
+const PKCE_KEY = "kt_cuenta_pkce";
+const ERROR_KEY = "kt_cuenta_error";
+
+export function cuentasDisponibles() {
+  return Boolean(URL_SUPABASE && ANON);
+}
+
+export function sesion() {
+  try {
+    return JSON.parse(localStorage.getItem(SESION_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+export function ultimoErrorCuenta() {
+  const e = localStorage.getItem(ERROR_KEY) || "";
+  localStorage.removeItem(ERROR_KEY);
+  return e;
+}
+
+function guardar(t) {
+  const meta = t.user?.user_metadata || {};
+  const s = {
+    access_token: t.access_token,
+    refresh_token: t.refresh_token,
+    expira: Date.now() + ((t.expires_in || 3600) - 60) * 1000,
+    email: t.user?.email || sesion()?.email || "",
+    nombre: meta.full_name || meta.name || sesion()?.nombre || "",
+  };
+  localStorage.setItem(SESION_KEY, JSON.stringify(s));
+  // Avisa a la app (IdentityContext) que cambió la sesión.
+  window.dispatchEvent(new Event("kt-cuenta"));
+  return s;
+}
+
+async function auth(path, body) {
+  const res = await fetch(`${URL_SUPABASE}/auth/v1${path}`, {
+    method: "POST",
+    headers: { apikey: ANON, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  let datos = {};
+  try {
+    datos = await res.json();
+  } catch {
+    /* sin cuerpo */
+  }
+  if (!res.ok) throw new Error(traducir(datos.error_description || datos.msg || datos.message || datos.error || ""));
+  return datos;
+}
+
+function traducir(msg) {
+  const m = msg.toLowerCase();
+  if (m.includes("invalid login credentials")) return "Correo o contraseña incorrectos.";
+  if (m.includes("email not confirmed")) return "Confirma tu correo con el enlace que te enviamos y vuelve a entrar.";
+  if (m.includes("already registered") || m.includes("already been registered"))
+    return "Ese correo ya tiene cuenta. Toca Entrar.";
+  if (m.includes("password") && m.includes("6")) return "La contraseña tiene que tener al menos 6 caracteres.";
+  if (m.includes("rate limit") || m.includes("too many")) return "Demasiados intentos. Espera unos minutos.";
+  if (m.includes("invalid") && m.includes("email")) return "Ese correo no es válido.";
+  return msg ? `No se pudo: ${msg}` : "No se pudo conectar con el servicio de cuentas.";
+}
+
+// Token de acceso vigente (lo refresca si venció), o "" si no hay sesión.
+let refrescando = null;
+export async function tokenVigente() {
+  const s = sesion();
+  if (!s) return "";
+  if (Date.now() < s.expira) return s.access_token;
+  if (!refrescando) {
+    refrescando = auth("/token?grant_type=refresh_token", { refresh_token: s.refresh_token })
+      .then((t) => guardar(t).access_token)
+      .catch(() => {
+        localStorage.removeItem(SESION_KEY);
+        window.dispatchEvent(new Event("kt-cuenta"));
+        return "";
+      })
+      .finally(() => {
+        refrescando = null;
+      });
+  }
+  return refrescando;
+}
+
+function base64url(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+export async function entrarConGoogle(volverA = "/") {
+  const bytes = new Uint8Array(48);
+  crypto.getRandomValues(bytes);
+  const verifier = base64url(bytes);
+  const challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  localStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, volverA, creado: Date.now() }));
+  localStorage.removeItem(ERROR_KEY);
+  const params = new URLSearchParams({
+    provider: "google",
+    redirect_to: `${window.location.origin}/auth`,
+    code_challenge: challenge,
+    code_challenge_method: "s256",
+  });
+  window.location.assign(`${URL_SUPABASE}/auth/v1/authorize?${params}`);
+}
+
+// main.jsx lo llama cuando Supabase devuelve a /auth?code=…
+export async function completarGoogle(searchParams) {
+  let guardado = null;
+  try {
+    guardado = JSON.parse(localStorage.getItem(PKCE_KEY) || "null");
+  } catch {
+    guardado = null;
+  }
+  localStorage.removeItem(PKCE_KEY);
+  try {
+    const error = searchParams.get("error_description") || searchParams.get("error");
+    if (error) throw new Error(`No se pudo entrar con Google (${error}).`);
+    if (!guardado || Date.now() - (guardado.creado || 0) > 15 * 60 * 1000) {
+      throw new Error("El ingreso con Google venció. Prueba de nuevo.");
+    }
+    const t = await auth("/token?grant_type=pkce", {
+      auth_code: searchParams.get("code") || "",
+      code_verifier: guardado.verifier,
+    });
+    guardar(t);
+  } catch (e) {
+    localStorage.setItem(ERROR_KEY, e.message);
+  }
+  return guardado?.volverA || "/";
+}
+
+// Enlace de confirmación de correo: Supabase vuelve con #access_token=… en
+// el hash (que la app usa para sus rutas). main.jsx lo procesa antes.
+export function completarDesdeHash(hash) {
+  const p = new URLSearchParams(hash.replace(/^#/, ""));
+  if (!p.get("access_token")) return false;
+  guardar({
+    access_token: p.get("access_token"),
+    refresh_token: p.get("refresh_token"),
+    expires_in: Number(p.get("expires_in") || 3600),
+  });
+  return true;
+}
+
+export async function entrarConCorreo(email, password) {
+  return guardar(await auth("/token?grant_type=password", { email, password }));
+}
+
+// Devuelve {confirmar: true} si Supabase pide confirmar el correo antes.
+export async function crearCuentaConCorreo(email, password, nombre) {
+  const r = await fetch(
+    `${URL_SUPABASE}/auth/v1/signup?redirect_to=${encodeURIComponent(`${window.location.origin}/`)}`,
+    {
+      method: "POST",
+      headers: { apikey: ANON, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, data: { full_name: nombre } }),
+    }
+  );
+  let datos = {};
+  try {
+    datos = await r.json();
+  } catch {
+    /* sin cuerpo */
+  }
+  if (!r.ok) throw new Error(traducir(datos.error_description || datos.msg || datos.message || datos.error || ""));
+  if (datos.access_token) {
+    guardar(datos);
+    return { confirmar: false };
+  }
+  return { confirmar: true };
+}
+
+export async function cerrarSesion() {
+  const s = sesion();
+  localStorage.removeItem(SESION_KEY);
+  window.dispatchEvent(new Event("kt-cuenta"));
+  if (s?.access_token && cuentasDisponibles()) {
+    fetch(`${URL_SUPABASE}/auth/v1/logout`, {
+      method: "POST",
+      headers: { apikey: ANON, Authorization: `Bearer ${s.access_token}` },
+    }).catch(() => {});
+  }
+}

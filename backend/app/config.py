@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     spotify_client_id: str = "2496d31be4c846fc8953065407eadfbb"
     spotify_client_secret: str = ""
 
+    # Cuentas (Supabase Auth). La URL del proyecto y la clave anon/publishable
+    # son públicas: el servidor las usa solo para validar el token de sesión
+    # que manda el navegador. Sin ellas, la app sigue con el ingreso por nombre.
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

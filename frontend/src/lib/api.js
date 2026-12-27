@@ -1,4 +1,5 @@
 // Cliente HTTP minimalista para la API de KaraokeTandem.
+import { tokenVigente } from "./cuenta.js";
 import { DJ_STORAGE_KEY, GRUPO_STORAGE_KEY } from "./storageKeys.js";
 
 const BASE = "/api";
@@ -30,6 +31,9 @@ export function guardarSesionDj(datos) {
 
 async function request(path, options = {}) {
   const { dj, ...opts } = options;
+  // Sesión de la cuenta (Google o correo), si la hay: el servidor la usa para
+  // saber quién es de verdad en las acciones de admin.
+  const token = dj ? "" : await tokenVigente();
   // Las rutas del DJ mandan su propio grupo y su código: no dependen de que
   // el celular tenga una sala guardada.
   const sesion = dj ? sesionDj() : null;
@@ -39,6 +43,7 @@ async function request(path, options = {}) {
       "Content-Type": "application/json",
       ...(idGrupo ? { "X-Grupo-Id": idGrupo } : {}),
       ...(dj && sesion?.codigo ? { "X-DJ-Codigo": sesion.codigo } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     ...opts,
   });
@@ -99,6 +104,9 @@ export const api = {
     del(`/grupos/${idGrupo}/miembros/${idUsuarioObjetivo}`, { id_usuario_actor: idUsuarioActor }),
 
   // Usuarios
+  // Usuario del grupo para la cuenta con sesión iniciada (lo crea o liga).
+  entrarConCuenta: (nombre = "", idUsuarioActual = "") =>
+    post("/usuarios/cuenta", { nombre, id_usuario_actual: idUsuarioActual }),
   loginOCrear: (nombre, foto = "") => post("/usuarios", { nombre, foto }),
   usuarios: () => get("/usuarios"),
 

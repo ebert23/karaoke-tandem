@@ -88,6 +88,12 @@ class RetosModoFamiliarTest(unittest.TestCase):
 
 
 class SetModoFamiliarTest(unittest.TestCase):
+    def setUp(self):
+        # El admin de estas pruebas no tiene cuenta (ver test_cuentas.py).
+        p = patch.object(grupos_svc.usuarios_svc, "actor_valido", return_value=True)
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_solo_un_admin_lo_puede_cambiar(self):
         with patch.object(grupos_svc, "get_por_id", return_value=_grupo(False)), patch.object(
             grupos_svc.db, "execute"

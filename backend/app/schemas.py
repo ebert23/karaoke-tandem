@@ -171,6 +171,13 @@ class UsuarioOut(BaseModel):
     foto: str
     puntos_totales: int
     sesiones_jugadas: int
+    con_cuenta: bool = False
+
+
+class EntrarConCuentaRequest(BaseModel):
+    nombre: str = Field(default="", max_length=40)
+    # El usuario sin cuenta que venía usando este celular, para ligarlo.
+    id_usuario_actual: str = ""
 
 
 # --- Sesiones ---

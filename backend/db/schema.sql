@@ -47,9 +47,12 @@ create table if not exists usuarios (
     nombre text not null,
     foto text not null default '',
     puntos_totales int not null default 0,
-    sesiones_jugadas int not null default 0
+    sesiones_jugadas int not null default 0,
+    -- Cuenta de Supabase Auth ligada (vacío = entra solo con su nombre).
+    auth_uid text not null default ''
 );
 create index if not exists idx_usuarios_grupo on usuarios(id_grupo);
+create unique index if not exists ux_usuarios_grupo_auth on usuarios(id_grupo, auth_uid) where auth_uid <> '';
 
 create table if not exists canciones (
     id text primary key,

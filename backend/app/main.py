@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import auth, db
 from .config import settings
 from .routers import (
     canciones, colecciones, cron, grupos, health, ranking, retos, salon, sesiones,
@@ -54,8 +54,12 @@ async def una_conexion_por_request(request: Request, call_next):
     La conexión se abre recién en la primera consulta, así que los requests
     que no tocan la base (frontend estático, health) no abren ninguna.
     """
-    with db.request_scope():
-        return await call_next(request)
+    marca = auth.fijar_token(request.headers.get("authorization", ""))
+    try:
+        with db.request_scope():
+            return await call_next(request)
+    finally:
+        auth.soltar_token(marca)
 
 
 @app.exception_handler(Exception)

@@ -199,13 +199,13 @@ def _verificar_permiso(id_grupo: str, cancion_row: dict, id_usuario: str) -> Non
     """Solo quien agregó la canción (por nombre, igual que el resto de la app
     identifica "de quién es" algo) o un admin del grupo puede editarla/borrarla."""
     usuario = usuarios_svc.get_por_id(id_grupo, id_usuario)
-    if not usuario:
+    if not usuario or not usuarios_svc.actor_valido(id_grupo, id_usuario):
         raise PermissionError("Usuario no encontrado en este grupo")
     es_autor = cancion_row["agregado_por"].strip().lower() == usuario["nombre"].strip().lower()
     if es_autor:
         return
     grupo = grupos_svc.get_por_id(id_grupo)
-    if grupo and id_usuario in grupo["admins"]:
+    if grupo and grupos_svc.es_admin(grupo, id_usuario):
         return
     raise PermissionError("Solo quien agregó esta canción o un admin del grupo puede modificarla")
 
@@ -375,7 +375,7 @@ def requiere_admin(id_grupo: str, id_usuario: str) -> None:
     grupo = grupos_svc.get_por_id(id_grupo)
     if grupo is None:
         raise ValueError("Grupo no encontrado")
-    if id_usuario not in (grupo["admins"] or []):
+    if not grupos_svc.es_admin(grupo, id_usuario):
         raise PermissionError("Solo un admin del grupo puede importar el catálogo")
 
 

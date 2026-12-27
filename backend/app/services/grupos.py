@@ -157,7 +157,12 @@ def get_por_id(id_grupo: str) -> dict | None:
 
 
 def es_admin(grupo: dict, id_usuario: str) -> bool:
-    return id_usuario in grupo["admins"]
+    """Admin del grupo. Si ese admin tiene cuenta, además tiene que ser él
+    quien hace el request (sesión iniciada con su cuenta): así ya no alcanza
+    con mandar su id o escribir su nombre."""
+    if id_usuario not in grupo["admins"]:
+        return False
+    return usuarios_svc.actor_valido(grupo["id"], id_usuario)
 
 
 class FaltaMigracion(RuntimeError):

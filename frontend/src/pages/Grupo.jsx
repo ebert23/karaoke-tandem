@@ -6,10 +6,12 @@ import { useIdentity } from "../lib/IdentityContext.jsx";
 import { useToast } from "../lib/ToastContext.jsx";
 import { api } from "../lib/api.js";
 import { linkInvitacion } from "../lib/invite.js";
+import { cuentasDisponibles } from "../lib/cuenta.js";
+import OpcionesCuenta from "../components/OpcionesCuenta.jsx";
 
 export default function Grupo() {
   const { grupo, setGrupo, salirDelGrupo } = useGroup();
-  const { usuario } = useIdentity();
+  const { usuario, cuenta, salir: cerrarCuenta } = useIdentity();
   const { push } = useToast();
   const [detalle, setDetalle] = useState(null);
   const [errorCarga, setErrorCarga] = useState(false);
@@ -304,6 +306,39 @@ export default function Grupo() {
           </div>
         )}
       </div>
+
+      {cuentasDisponibles() && (
+        <div className="card p-5 flex flex-col gap-3">
+          {usuario.con_cuenta ? (
+            <>
+              <div>
+                <p className="label !mb-1">Tu cuenta</p>
+                <p className="text-sm text-white/70">
+                  Entraste como <span className="text-white">{usuario.nombre}</span>
+                  {cuenta?.email ? ` con ${cuenta.email}` : ""}. Nadie más puede usar tu nombre en este grupo.
+                </p>
+              </div>
+              <button
+                onClick={() => confirm("¿Cerrar sesión en este dispositivo?") && cerrarCuenta()}
+                className="btn-ghost w-full"
+              >
+                Cerrar sesión
+              </button>
+            </>
+          ) : (
+            <>
+              <div>
+                <p className="label !mb-1">{esAdmin ? "Protege tu rol de admin" : "Protege tu nombre"}</p>
+                <p className="text-sm text-white/60">
+                  Hoy cualquiera que escriba "{usuario.nombre}" entra como tú. Con una cuenta, tus puntos
+                  {esAdmin ? " y tu rol de admin" : ""} quedan solo para ti.
+                </p>
+              </div>
+              <OpcionesCuenta volverA="/grupo" />
+            </>
+          )}
+        </div>
+      )}
 
       <button onClick={salir} className="btn-danger w-full">
         Salir del grupo en este dispositivo
