@@ -33,6 +33,12 @@ class BaseFalsa:
         if sql.startswith("INSERT INTO canciones_sesion"):
             fila = self._insertar(params, "Pendiente", "A")
             return dict(fila)
+        if sql.startswith("UPDATE canciones_sesion SET puntuacion"):
+            fila = self._fila(params[1])
+            if fila["estado"] != "Pendiente":
+                return None
+            fila.update(puntuacion=params[0], estado="Cantada")
+            return {"id": fila["id"]}
         if "COUNT(*) AS n" in sql:
             return {"n": sum(1 for f in self.filas if f["estado"] != "Espera")}
         if "estado = 'Pendiente'" in sql and "ORDER BY id ASC" in sql:

@@ -288,6 +288,10 @@ export default function Karaoke() {
   const [dueloCerrado, setDueloCerrado] = useState(null); // id del resultado ya visto en este celular
   const [proximoUmbralReto, setProximoUmbralReto] = useState(null);
   const ultimoTurnoNotificado = useRef(null);
+  // Guardia síncrona contra el doble toque: el estado de React se actualiza
+  // recién en el próximo render, así que dos toques muy seguidos pasaban los
+  // dos antes de que el botón se deshabilitara.
+  const accionEnCurso = useRef(false);
   const generadorRetoRef = useRef(null);
   const sesionInicializadaRetoRef = useRef(null);
   const versionRef = useRef(0);
@@ -535,6 +539,8 @@ export default function Karaoke() {
   }
 
   async function siguiente() {
+    if (accionEnCurso.current) return;
+    accionEnCurso.current = true;
     setPidiendo(true);
     try {
       await conAccionLocal(async () => {
@@ -549,6 +555,7 @@ export default function Karaoke() {
       push(e.message, "error");
     } finally {
       setPidiendo(false);
+      accionEnCurso.current = false;
     }
   }
 
@@ -569,7 +576,8 @@ export default function Karaoke() {
   }
 
   async function marcarCantada(puntuacion) {
-    if (marcando) return;
+    if (marcando || accionEnCurso.current) return;
+    accionEnCurso.current = true;
     setMarcando(true);
     const eraDuelo = Boolean(pendiente.id_duelo);
     try {
@@ -589,6 +597,7 @@ export default function Karaoke() {
       push(e.message, "error");
     } finally {
       setMarcando(false);
+      accionEnCurso.current = false;
     }
   }
 

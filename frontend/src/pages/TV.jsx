@@ -140,14 +140,20 @@ function TVGrupo() {
     setProgreso(null);
   }, [pendiente?.turno]);
 
+  // El fin del video y un toque pueden pedir el siguiente a la vez.
+  const pasando = useRef(false);
+
   async function pasarSiguiente() {
-    if (!sesion) return;
+    if (!sesion || pasando.current) return;
+    pasando.current = true;
     try {
       const t = await api.siguienteCancion(sesion.id_sesion);
       // Por id de fila: la misma canción puede repetirse más tarde en la noche.
       setTurnos((prev) => [...prev.filter((x) => x.id !== t.id), t]);
     } catch {
       /* sin más canciones disponibles o error puntual — la pantalla de espera ya lo refleja */
+    } finally {
+      pasando.current = false;
     }
   }
 

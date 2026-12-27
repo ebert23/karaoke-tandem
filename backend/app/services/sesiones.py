@@ -2,6 +2,7 @@
 canción, participantes en vivo, votación en tiempo real, marcar cantada /
 saltar y cierre e historial.
 """
+import time
 import random
 import unicodedata
 from datetime import datetime
@@ -236,10 +237,24 @@ def _sortear(todas: list[dict], ids_usadas: set[str], turnos_previos: list[dict]
     """
     frescas = [c for c in todas if c["id"] not in ids_usadas]
     propias = [c for c in frescas if _mismo_nombre(c["agregado_por"], cantante)]
+
+    # Primero las que NUNCA se cantaron en el grupo (en ninguna noche): antes
+    # solo se miraba la noche actual, así que una canción de la semana pasada
+    # podía volver a salir mientras otras seguían sin estrenarse.
+    def nunca(candidatas: list[dict]) -> list[dict]:
+        return [c for c in candidatas if not (c.get("veces_cantada") or 0)]
+
+    def las_menos_cantadas(candidatas: list[dict]) -> list[dict]:
+        minimo = min(c.get("veces_cantada") or 0 for c in candidatas)
+        return [c for c in candidatas if (c.get("veces_cantada") or 0) == minimo]
+
+    for grupo in (nunca(propias), nunca(frescas)):
+        if grupo:
+            return random.choice(grupo)
     if propias:
-        return random.choice(propias)
+        return random.choice(las_menos_cantadas(propias))
     if frescas:
-        return random.choice(frescas)
+        return random.choice(las_menos_cantadas(frescas))
 
     veces = {}
     for t in turnos_previos:
@@ -251,6 +266,34 @@ def _sortear(todas: list[dict], ids_usadas: set[str], turnos_previos: list[dict]
 
     suyas = [c for c in todas if _mismo_nombre(c["agregado_por"], cantante)]
     return random.choice(menos_repetidas(suyas or todas))
+
+
+def _reclamar_turno(id_sesion: str, turno_actual: int) -> bool:
+    """Toma el turno de forma atómica: solo un pedido puede pasar de
+    turno_actual a turno_actual + 1. Dos toques casi juntos en "Siguiente"
+    (o dos personas a la vez) leían "no hay pendiente" al mismo tiempo y
+    armaban dos turnos; ahora el segundo pierde acá y espera al primero."""
+    fila = db.fetch_one(
+        "UPDATE sesiones SET turno_actual = turno_actual + 1 "
+        "WHERE id_sesion = %s AND turno_actual = %s RETURNING turno_actual",
+        (id_sesion, turno_actual),
+    )
+    return fila is not None
+
+
+def _esperar_pendiente(id_sesion: str, salon: bool = False) -> dict:
+    """El turno que está armando el otro toque (aparece en milisegundos)."""
+    filtro = "id_mesa IS NOT NULL" if salon else "TRUE"
+    for _ in range(15):
+        fila = db.fetch_one(
+            f"SELECT * FROM canciones_sesion WHERE id_sesion = %s AND {filtro} AND estado = 'Pendiente' "
+            "ORDER BY id DESC LIMIT 1",
+            (id_sesion,),
+        )
+        if fila is not None:
+            return fila
+        time.sleep(0.2)
+    raise ValueError("El siguiente turno se está armando, actualizá en un momento")
 
 
 def siguiente_cancion(id_grupo: str, id_sesion: str, id_usuario_actor: str, modo: str | None = None) -> dict:
@@ -312,6 +355,8 @@ def siguiente_cancion(id_grupo: str, id_sesion: str, id_usuario_actor: str, modo
             raise ValueError("La cola está vacía: agregá canciones o cambiá a modo aleatorio")
 
     if cola_row is not None:
+        if not _reclamar_turno(id_sesion, turno_actual):
+            return _turno_to_out(_esperar_pendiente(id_sesion))
         nuevo_turno = len(turnos_previos) + 1
         # Si la fila ya trae cantante(s) elegidos a mano (dueto/grupal), se
         # respetan; si no, se asigna por rotación como siempre.
@@ -320,25 +365,30 @@ def siguiente_cancion(id_grupo: str, id_sesion: str, id_usuario_actor: str, modo
             "UPDATE canciones_sesion SET turno = %s, cantada_por = %s, estado = 'Pendiente' WHERE id = %s",
             (nuevo_turno, cantante_final, cola_row["id"]),
         )
-        db.execute("UPDATE sesiones SET turno_actual = %s WHERE id_sesion = %s", (turno_actual + 1, id_sesion))
         cola_row.update({"turno": nuevo_turno, "cantada_por": cantante_final, "estado": "Pendiente"})
         return _turno_to_out(cola_row)
 
     # Modo aleatorio: 'En cola' cuenta como usada, así lo que alguien dejó
     # encolado no sale sorteado y queda esperando su turno en la cola.
-    ids_usadas = {t["id_cancion"] for t in turnos_previos if t["estado"] in ("Pendiente", "Cantada", "En cola")}
+    # Las saltadas también cuentan: alguien ya dijo que no quería cantarla
+    # esta noche, y que volviera a salir era lo que se sentía como "repite".
+    ids_usadas = {
+        t["id_cancion"] for t in turnos_previos
+        if t["estado"] in ("Pendiente", "Cantada", "En cola", "Saltada", "Espera")
+    }
     todas = canciones_svc.listar(id_grupo)
     if not todas:
         raise ValueError("No hay canciones en la lista: agregá alguna para poder sortear")
 
     elegida = _sortear(todas, ids_usadas, turnos_previos, cantante)
+    if not _reclamar_turno(id_sesion, turno_actual):
+        return _turno_to_out(_esperar_pendiente(id_sesion))
     nuevo_turno = len(turnos_previos) + 1
     row = db.fetch_one(
         "INSERT INTO canciones_sesion (id_sesion, id_grupo, id_cancion, orden, turno, cantada_por, puntuacion, estado) "
         "VALUES (%s, %s, %s, 0, %s, %s, NULL, 'Pendiente') RETURNING *",
         (id_sesion, id_grupo, elegida["id"], nuevo_turno, cantante),
     )
-    db.execute("UPDATE sesiones SET turno_actual = %s WHERE id_sesion = %s", (turno_actual + 1, id_sesion))
     return _turno_to_out(row)
 
 
@@ -521,10 +571,17 @@ def marcar_cantada(id_grupo: str, id_sesion: str, id_cancion: str, puntuacion: i
     else:
         raise ValueError("Falta la puntuación: nadie votó esta interpretación todavía")
 
-    db.execute(
-        "UPDATE canciones_sesion SET puntuacion = %s, estado = 'Cantada' WHERE id = %s",
+    # Solo el primer toque en "Cantada" pasa: el UPDATE exige que la fila
+    # siga Pendiente. Un segundo toque (o dos personas a la vez) ya no suma
+    # los puntos otra vez; recibe el turno como quedó.
+    marcada = db.fetch_one(
+        "UPDATE canciones_sesion SET puntuacion = %s, estado = 'Cantada' "
+        "WHERE id = %s AND estado = 'Pendiente' RETURNING id",
         (puntuacion_final, row["id"]),
     )
+    if marcada is None:
+        actual = db.fetch_one("SELECT * FROM canciones_sesion WHERE id = %s", (row["id"],)) or row
+        return _turno_to_out(actual)
     canciones_svc.registrar_cantada(id_cancion)
 
     # Un turno puede tener varios cantantes (dueto/grupal) separados por
@@ -865,12 +922,15 @@ def siguiente_salon(id_grupo: str, id_sesion: str) -> dict | None:
         )
         if pendiente is None:
             return None
+        if not _reclamar_turno(id_sesion, sesion_row["turno_actual"]):
+            pendiente = _esperar_pendiente(id_sesion, salon=True)
+            mesa = db.fetch_one("SELECT * FROM mesas WHERE id = %s", (pendiente["id_mesa"],))
+            return _pedido_to_out(pendiente, canciones_svc.get_por_id(pendiente["id_cancion"]), mesa)
         nuevo_turno = sesion_row["turno_actual"] + 1
         db.execute(
             "UPDATE canciones_sesion SET estado = 'Pendiente', turno = %s WHERE id = %s",
             (nuevo_turno, pendiente["id"]),
         )
-        db.execute("UPDATE sesiones SET turno_actual = %s WHERE id_sesion = %s", (nuevo_turno, id_sesion))
         pendiente.update({"estado": "Pendiente", "turno": nuevo_turno})
 
     mesa = db.fetch_one("SELECT * FROM mesas WHERE id = %s", (pendiente["id_mesa"],))
@@ -889,10 +949,13 @@ def marcar_cantada_salon(id_grupo: str, id_pedido: int) -> dict:
     if row["estado"] not in _ESTADOS_EN_JUEGO:
         raise ValueError("Ese pedido ya no está en juego")
     cuando = now_iso()
-    db.execute(
-        "UPDATE canciones_sesion SET estado = 'Cantada', fecha_cantada = %s WHERE id = %s",
-        (cuando, id_pedido),
+    marcada = db.fetch_one(
+        "UPDATE canciones_sesion SET estado = 'Cantada', fecha_cantada = %s "
+        "WHERE id = %s AND estado = %s RETURNING id",
+        (cuando, id_pedido, row["estado"]),
     )
+    if marcada is None:
+        raise ValueError("Ese pedido ya no está en juego")
     canciones_svc.registrar_cantada(row["id_cancion"])
     row.update({"estado": "Cantada", "fecha_cantada": cuando})
     mesa = db.fetch_one("SELECT * FROM mesas WHERE id = %s", (row["id_mesa"],))
