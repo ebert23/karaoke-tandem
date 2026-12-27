@@ -12,13 +12,13 @@
 // va escrito acá. VITE_SPOTIFY_CLIENT_ID lo reemplaza si algún día se usa otra
 // app de Spotify, por ejemplo una del plan Business.
 const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID || "2496d31be4c846fc8953065407eadfbb";
-const SCOPES = "user-top-read user-library-read";
+const SCOPES = "user-top-read user-library-read playlist-read-private playlist-read-collaborative";
 const TOKEN_KEY = "kt_spotify";
 const CACHE_KEY = "kt_spotify_canciones";
 const PKCE_KEY = "kt_spotify_pkce";
 const ERROR_KEY = "kt_spotify_error";
 const PKCE_VIGENCIA_MS = 15 * 60 * 1000;
-const CACHE_MS = 6 * 60 * 60 * 1000; // lo que escucha alguien no cambia por hora
+const CACHE_MS = 60 * 60 * 1000; // una hora: si agrega canciones en Spotify, las ve pronto
 
 export class SinAccesoSpotify extends Error {}
 
@@ -192,6 +192,10 @@ async function api(path) {
       /* sin JSON */
     }
     desconectar();
+    if (/scope/i.test(motivo)) {
+      // Se pidieron permisos nuevos (p. ej. leer playlists): hay que aceptar de nuevo.
+      throw new SinAccesoSpotify("Toca Conectar Spotify de nuevo para darle permiso a la app de leer tus playlists.");
+    }
     throw new SinAccesoSpotify(
       `Tu cuenta de Spotify todavía no tiene acceso. Pídele al admin del grupo que te agregue.${
         motivo ? ` Spotify dice: "${motivo}"` : ""
@@ -204,35 +208,65 @@ async function api(path) {
 
 function pista(t) {
   return {
-    titulo: t.name,
-    artistas: (t.artists || []).map((a) => a.name),
-    imagen: t.album?.images?.at(-1)?.url || "",
+    titulo: t?.name || "",
+    artistas: (t?.artists || []).map((a) => a.name),
+    imagen: t?.album?.images?.at(-1)?.url || "",
   };
 }
 
-// {canciones: [{titulo, artistas, imagen}], artistas: [nombre]}, de lo que más
-// escuchó en los últimos meses y sus canciones guardadas.
+// En las respuestas de biblioteca y playlists la canción viene en `track`, y
+// en la versión nueva de la API en `item`: se aceptan las dos.
+const cancionDe = (i) => i?.track || i?.item || {};
+
+// Si una consulta falla por otra cosa que no sea permisos (p. ej. Spotify
+// cambió un endpoint), se sigue con las demás en vez de no mostrar nada.
+async function opcional(path) {
+  try {
+    return await api(path);
+  } catch (e) {
+    if (e instanceof SinAccesoSpotify) throw e;
+    return { items: [] };
+  }
+}
+
+async function cancionesDePlaylists() {
+  const listas = await opcional("/me/playlists?limit=20");
+  const propias = (listas.items || []).filter(Boolean).slice(0, 8);
+  const respuestas = await Promise.all(
+    propias.map(async (pl) => {
+      const r = await opcional(`/playlists/${pl.id}/items?limit=50`);
+      if (r.items?.length) return r;
+      return opcional(`/playlists/${pl.id}/tracks?limit=50`);
+    })
+  );
+  return respuestas.flatMap((r) => (r.items || []).map((i) => pista(cancionDe(i))));
+}
+
+// {canciones: [{titulo, artistas, imagen}], artistas: [nombre]}: lo que más
+// escuchó en los últimos meses, sus canciones guardadas y sus playlists.
 export async function misCanciones({ refrescar = false } = {}) {
   if (!refrescar) {
     try {
       const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-      if (c && Date.now() - c.guardado < CACHE_MS) return c.datos;
+      if (c && Date.now() - c.guardado < CACHE_MS && c.version === 2) return c.datos;
     } catch {
       /* cache dañado: se vuelve a pedir */
     }
   }
-  const [corto, medio, guardadas, artistas] = await Promise.all([
-    api("/me/top/tracks?limit=50&time_range=short_term"),
-    api("/me/top/tracks?limit=50&time_range=medium_term"),
-    api("/me/tracks?limit=50"),
-    api("/me/top/artists?limit=30&time_range=medium_term"),
+  const [corto, medio, guardadas, artistas, deListas] = await Promise.all([
+    opcional("/me/top/tracks?limit=50&time_range=short_term"),
+    opcional("/me/top/tracks?limit=50&time_range=medium_term"),
+    opcional("/me/tracks?limit=50"),
+    opcional("/me/top/artists?limit=30&time_range=medium_term"),
+    cancionesDePlaylists(),
   ]);
   const canciones = [
     ...(corto.items || []).map(pista),
     ...(medio.items || []).map(pista),
-    ...(guardadas.items || []).map((i) => pista(i.track || {})),
+    ...(guardadas.items || []).map((i) => pista(cancionDe(i))),
+    ...deListas,
   ].filter((t) => t.titulo);
-  const datos = { canciones, artistas: (artistas.items || []).map((a) => a.name) };
-  localStorage.setItem(CACHE_KEY, JSON.stringify({ guardado: Date.now(), datos }));
+  const datos = { canciones, artistas: (artistas.items || []).map((a) => a?.name).filter(Boolean) };
+  localStorage.setItem(CACHE_KEY, JSON.stringify({ guardado: Date.now(), version: 2, datos }));
   return datos;
 }

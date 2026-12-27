@@ -13,14 +13,17 @@ export default function ParaTiSpotify({ idUsuario, version, onAgregar, onVer }) 
   // Si la vuelta desde Spotify falló, el motivo se muestra acá.
   const [error, setError] = useState(ultimoError);
   const [recs, setRecs] = useState(null);
+  const [leidas, setLeidas] = useState(0);
+  const [refrescar, setRefrescar] = useState(0);
 
   useEffect(() => {
     if (!estaConectado) return;
     let vivo = true;
     setEstado((e) => (recs ? e : "cargando"));
-    Promise.all([misCanciones(), api.canciones({ id_usuario: idUsuario })])
+    Promise.all([misCanciones({ refrescar: refrescar > 0 }), api.canciones({ id_usuario: idUsuario })])
       .then(([spotify, catalogo]) => {
         if (!vivo) return;
+        setLeidas(spotify.canciones.length);
         setRecs(recomendar(spotify, catalogo));
         setEstado("listo");
       })
@@ -35,7 +38,7 @@ export default function ParaTiSpotify({ idUsuario, version, onAgregar, onVer }) 
     };
     // version: Semana la sube al agregar una canción, para recalcular.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estaConectado, idUsuario, version]);
+  }, [estaConectado, idUsuario, version, refrescar]);
 
   if (!spotifyDisponible()) return null;
 
@@ -69,6 +72,15 @@ export default function ParaTiSpotify({ idUsuario, version, onAgregar, onVer }) 
           <span className="w-2 h-2 rounded-full bg-[#1ed760]" aria-hidden="true" />
           Para ti, según tu Spotify
         </p>
+        <span className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setRefrescar((n) => n + 1)}
+          disabled={estado === "cargando"}
+          className="text-xs text-white/40 hover:text-white/70 disabled:opacity-40"
+        >
+          Actualizar
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -81,6 +93,7 @@ export default function ParaTiSpotify({ idUsuario, version, onAgregar, onVer }) 
         >
           Desconectar
         </button>
+        </span>
       </div>
 
       {estado === "cargando" && (
@@ -95,7 +108,9 @@ export default function ParaTiSpotify({ idUsuario, version, onAgregar, onVer }) 
 
       {sinNada && (
         <p className="text-sm text-white/50">
-          Todavía no encontramos coincidencias con lo que escuchas. Prueba agregando una canción de tu Spotify.
+          {leidas === 0
+            ? "Spotify no nos devolvió canciones tuyas todavía. Si recién empezaste a usar esta cuenta, dale \"Me gusta\" a unas canciones o arma una playlist y toca Actualizar."
+            : `Leímos ${leidas} canciones de tu Spotify, pero todas ya están en la lista y no encontramos más para sugerirte.`}
         </p>
       )}
 
