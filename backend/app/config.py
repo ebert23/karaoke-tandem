@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     # Sin esta key, el buscador simplemente no se muestra en el frontend.
     youtube_api_key: str = ""
 
+    # Spotify (importar playlists públicas con Client Credentials). El Client
+    # ID es público; el secret va solo como variable de entorno en Vercel.
+    spotify_client_id: str = "2496d31be4c846fc8953065407eadfbb"
+    spotify_client_secret: str = ""
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

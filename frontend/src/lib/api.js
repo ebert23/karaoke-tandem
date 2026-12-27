@@ -123,6 +123,8 @@ export const api = {
   // Devuelve la canción del grupo que ya representa a esta, o null. El
   // criterio vive en el backend para que el aviso del formulario y el rechazo
   // del alta no puedan discrepar.
+  // Canciones de una playlist pública de Spotify (la lee el servidor).
+  playlistSpotify: (link) => get(`/spotify/playlist${qs({ link })}`),
   // Género sugerido para título + artista (grupo → catálogo de la app → iTunes).
   generoCancion: (titulo, artista) => get(`/canciones/genero${qs({ titulo, artista })}`),
   cancionDuplicada: (params) => get(`/canciones/duplicada${qs(params)}`),

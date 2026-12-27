@@ -19,7 +19,7 @@ from . import db
 from .config import settings
 from .routers import (
     canciones, colecciones, cron, grupos, health, ranking, retos, salon, sesiones,
-    stats, usuarios, youtube,
+    spotify, stats, usuarios, youtube,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -76,6 +76,7 @@ app.include_router(retos.router)
 app.include_router(ranking.router)
 app.include_router(stats.router)
 app.include_router(youtube.router)
+app.include_router(spotify.router)
 
 
 # En producción, FastAPI sirve el frontend ya compilado (mismo origen, sin CORS).

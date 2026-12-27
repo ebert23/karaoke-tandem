@@ -5,6 +5,7 @@ import { useIdentity } from "../lib/IdentityContext.jsx";
 import { useToast } from "../lib/ToastContext.jsx";
 import { api } from "../lib/api.js";
 import ParaTiSpotify from "../components/ParaTiSpotify.jsx";
+import ImportarPlaylist from "../components/ImportarPlaylist.jsx";
 
 const GENEROS_SUGERIDOS = ["Pop", "Rock", "Reggaetón", "Balada", "Cumbia", "Banda", "R&B", "Rap"];
 
@@ -702,6 +703,22 @@ export default function Semana() {
     }
   }
 
+  function verCancion(c) {
+    setVista("todas");
+    setQ(c.titulo);
+  }
+
+  // Desde Spotify (lo que escucha o una playlist): abre el formulario con el
+  // título y artista de Spotify y la búsqueda del karaoke ya hecha.
+  function agregarDesdeSpotify(t) {
+    desdeSpotify.current = true;
+    setGeneroManual(false);
+    setForm({ titulo: t.titulo, artista: t.artista, genero: "", link_youtube: "" });
+    setShowForm(true);
+    setConsultaYoutube({ q: `${t.titulo} ${t.artista}`, n: Date.now() });
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
   async function agregar(e) {
     e.preventDefault();
     if (!form.titulo.trim() || !form.artista.trim()) return;
@@ -754,19 +771,10 @@ export default function Semana() {
       <ParaTiSpotify
         idUsuario={usuario.id}
         version={versionRecs}
-        onVer={(c) => {
-          setVista("todas");
-          setQ(c.titulo);
-        }}
-        onAgregar={(t) => {
-          desdeSpotify.current = true;
-          setGeneroManual(false);
-          setForm({ titulo: t.titulo, artista: t.artista, genero: "", link_youtube: "" });
-          setShowForm(true);
-          setConsultaYoutube({ q: `${t.titulo} ${t.artista}`, n: Date.now() });
-          requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
-        }}
+        onVer={verCancion}
+        onAgregar={agregarDesdeSpotify}
       />
+      <ImportarPlaylist idUsuario={usuario.id} onVer={verCancion} onAgregar={agregarDesdeSpotify} />
 
       {showForm && (
         // grid-cols-1 explícito, no solo "grid": sin él la única columna es
