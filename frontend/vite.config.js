@@ -20,7 +20,9 @@ export default defineConfig({
         theme_color: "#0a0a0f",
         background_color: "#0a0a0f",
         display: "standalone",
-        orientation: "portrait",
+        // "any": el modo TV se usa en horizontal (por ejemplo al duplicar la
+        // pantalla del iPhone en la tele); fijarlo en vertical lo impedía.
+        orientation: "any",
         start_url: "/",
         scope: "/",
         // Android/Chrome NO ofrecen instalar la app si no hay PNG de 192 y
