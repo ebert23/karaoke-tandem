@@ -140,9 +140,11 @@ export async function completarGoogle(searchParams) {
     if (error) {
       // Spotify en plan Personal solo deja entrar a las cuentas autorizadas
       // en el panel de la app (User Management): el resto vuelve con error.
-      if (guardado?.proveedor === "spotify") {
+      // Solo se culpa a la lista de cuentas autorizadas cuando Spotify lo
+      // dice; cualquier otro error se muestra tal cual, para poder arreglarlo.
+      if (guardado?.proveedor === "spotify" && /not registered|access_denied|user may not/i.test(error)) {
         throw new Error(
-          "Spotify no dejó entrar con esa cuenta. Por ahora solo pueden entrar con Spotify las cuentas que autorizó el admin; entra con Google o con correo."
+          `Spotify no dejó entrar con esa cuenta. Por ahora solo pueden entrar con Spotify las cuentas que autorizó el admin; entra con Google o con correo. (${error})`
         );
       }
       throw new Error(`No se pudo entrar con ${nombre} (${error}).`);
